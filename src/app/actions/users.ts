@@ -15,7 +15,7 @@ async function guard(): Promise<ActionResult | null> {
 
 function describe(error: { code?: string; message: string }, fallback: string): string {
   if (error.code === DUPLICATE_MAC) {
-    return "Este endereço MAC já está vinculado a esta DNS.";
+    return "Este endereço MAC já está cadastrado.";
   }
   return `${fallback}: ${error.message}`;
 }

@@ -1,21 +1,61 @@
 import { z } from "zod";
 
+const MAC_SEPARATED = /^([0-9a-f]{2}[:-]){5}[0-9a-f]{2}$/i;
+const MAC_HEX = /^[0-9a-f]{12}$/i;
+const DEVICE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /** Aceita AA:BB:CC:DD:EE:FF, AA-BB-..., ou 12 dígitos hex sem separador. */
 export const macAddressSchema = z
   .string()
   .trim()
   .min(1, "Endereço MAC é obrigatório")
   .refine(
-    (value) => /^([0-9a-f]{2}[:-]){5}[0-9a-f]{2}$/i.test(value) || /^[0-9a-f]{12}$/i.test(value),
+    (value) => MAC_SEPARATED.test(value) || MAC_HEX.test(value),
     "Endereço MAC inválido. Use o formato AA:BB:CC:DD:EE:FF",
   )
   .transform(normalizeMac);
 
-/** Normaliza para maiúsculas com `:` — mesmo formato aplicado pelo trigger no banco. */
+/**
+ * Identificador enviado pelo app: MAC de hardware ou UUID persistente
+ * usado quando o Android não expõe o endereço físico.
+ */
+export const deviceIdSchema = z
+  .string()
+  .trim()
+  .min(1, "Identificador do dispositivo é obrigatório")
+  .max(64)
+  .refine(
+    (value) => MAC_SEPARATED.test(value) || MAC_HEX.test(value) || DEVICE_UUID.test(value),
+    "Identificador do dispositivo inválido",
+  )
+  .transform((value) => normalizeMac(value));
+
+const optionalCredential = z
+  .string()
+  .trim()
+  .max(120)
+  .optional()
+  .transform((value) => (value ? value : undefined));
+
+export const devicePingSchema = z.object({
+  mac: deviceIdSchema,
+});
+
+export const deviceActivateSchema = z.object({
+  mac: deviceIdSchema,
+  code: z.string().trim().regex(/^[0-9]{9}$/, "Dados de acesso incorretos"),
+  username: optionalCredential,
+  password: optionalCredential,
+});
+
+/**
+ * Normaliza para `XX:XX:XX:XX:XX:XX`.
+ * Um UUID contribui com os primeiros 12 caracteres hexadecimais.
+ */
 export function normalizeMac(value: string): string {
   const hex = value.replace(/[^0-9a-fA-F]/g, "").toUpperCase();
-  if (hex.length !== 12) return value.trim().toUpperCase();
-  return hex.match(/.{2}/g)!.join(":");
+  if (hex.length < 12) return value.trim().toUpperCase();
+  return hex.slice(0, 12).match(/.{2}/g)!.join(":");
 }
 
 export const dnsServerSchema = z.object({

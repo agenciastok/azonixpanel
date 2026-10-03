@@ -9,7 +9,7 @@ export type DnsServer = {
 
 export type AppUser = {
   id: number;
-  dns_id: number;
+  dns_id: number | null;
   mac_address: string;
   username: string;
   password: string;

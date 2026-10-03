@@ -165,7 +165,7 @@ export function DnsManager({ servers }: { servers: DnsServer[] }) {
               type="checkbox"
               checked={form.status}
               onChange={(e) => setForm({ ...form, status: e.target.checked })}
-              className="size-4 accent-indigo-500"
+              className="size-4 accent-red-600"
             />
             <span className="text-sm text-zinc-300">
               DNS ativa
@@ -205,11 +205,11 @@ function PartnerCode({ code }: { code: string }) {
       type="button"
       onClick={copy}
       title="Copiar código"
-      className="group inline-flex items-center gap-2 rounded-md bg-accent/10 px-2.5 py-1 font-mono text-sm tracking-widest text-indigo-300 transition-colors hover:bg-accent/20"
+      className="group inline-flex items-center gap-2 rounded-md bg-accent/10 px-2.5 py-1 font-mono text-sm tracking-widest text-red-300 transition-colors hover:bg-accent/20"
     >
       {code}
       {copied ? (
-        <Check className="size-3.5 text-emerald-400" />
+        <Check className="size-3.5 text-white" />
       ) : (
         <Copy className="size-3.5 opacity-0 transition-opacity group-hover:opacity-100" />
       )}
@@ -221,10 +221,10 @@ function StatusBadge({ active }: { active: boolean }) {
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${
-        active ? "bg-emerald-500/10 text-emerald-400" : "bg-zinc-500/10 text-zinc-500"
+        active ? "bg-accent/15 text-red-300" : "bg-zinc-500/10 text-zinc-500"
       }`}
     >
-      <span className={`size-1.5 rounded-full ${active ? "bg-emerald-400" : "bg-zinc-500"}`} />
+      <span className={`size-1.5 rounded-full ${active ? "bg-accent" : "bg-zinc-500"}`} />
       {active ? "Ativa" : "Inativa"}
     </span>
   );
