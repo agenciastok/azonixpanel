@@ -2,8 +2,9 @@ export type DnsServer = {
   id: number;
   title: string;
   dns_url: string;
-  partner_code: string;
+  partner_code: string | null;
   status: boolean;
+  expires_at: string | null;
   created_at: string;
 };
 
@@ -14,11 +15,13 @@ export type AppUser = {
   username: string;
   password: string;
   parental_pin: string;
+  expires_at: string | null;
+  is_activated: boolean;
   created_at: string;
 };
 
 export type AppUserWithDns = AppUser & {
-  dns_servers: Pick<DnsServer, "id" | "title" | "partner_code"> | null;
+  dns_servers: Pick<DnsServer, "id" | "title" | "partner_code" | "status" | "expires_at"> | null;
 };
 
 export type Database = {
@@ -34,8 +37,10 @@ export type Database = {
       };
       app_users: {
         Row: AppUser;
-        Insert: Omit<AppUser, "id" | "created_at" | "parental_pin"> & {
+        Insert: Omit<AppUser, "id" | "created_at" | "parental_pin" | "is_activated" | "expires_at"> & {
           parental_pin?: string;
+          is_activated?: boolean;
+          expires_at?: string | null;
         };
         Update: Partial<Omit<AppUser, "id" | "created_at">>;
         Relationships: [

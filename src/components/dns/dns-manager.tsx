@@ -1,18 +1,19 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Check, Copy, Pencil, Plus, Server, Trash2 } from "lucide-react";
+import { Check, Copy, Pencil, Plus, RefreshCw, Server, Trash2 } from "lucide-react";
 
-import { createDnsServer, deleteDnsServer, updateDnsServer } from "@/app/actions/dns";
+import { createDnsServer, deleteDnsServer, renewDnsServer, updateDnsServer } from "@/app/actions/dns";
 import { Field, FormError, GhostButton, Input, PrimaryButton } from "@/components/ui/form";
 import { IconButton } from "@/components/ui/icon-button";
 import { Modal } from "@/components/ui/modal";
 import { PageHeader } from "@/components/ui/page-header";
+import { formatDate, isDnsSubscriptionValid, toDateInput } from "@/lib/access";
 import type { DnsServer } from "@/lib/types";
 
-type FormState = { title: string; dns_url: string; status: boolean };
+type FormState = { title: string; dns_url: string; status: boolean; expires_at: string };
 
-const EMPTY: FormState = { title: "", dns_url: "", status: true };
+const EMPTY: FormState = { title: "", dns_url: "", status: true, expires_at: "" };
 
 export function DnsManager({ servers }: { servers: DnsServer[] }) {
   const [editing, setEditing] = useState<DnsServer | null>(null);
@@ -30,7 +31,12 @@ export function DnsManager({ servers }: { servers: DnsServer[] }) {
 
   function openEdit(server: DnsServer) {
     setEditing(server);
-    setForm({ title: server.title, dns_url: server.dns_url, status: server.status });
+    setForm({
+      title: server.title,
+      dns_url: server.dns_url,
+      status: server.status,
+      expires_at: toDateInput(server.expires_at),
+    });
     setError(null);
     setOpen(true);
   }
@@ -46,6 +52,13 @@ export function DnsManager({ servers }: { servers: DnsServer[] }) {
 
       if (result.ok) setOpen(false);
       else setError(result.error);
+    });
+  }
+
+  function renew(server: DnsServer) {
+    startTransition(async () => {
+      const result = await renewDnsServer(server.id);
+      if (!result.ok) window.alert(result.error);
     });
   }
 
@@ -83,13 +96,14 @@ export function DnsManager({ servers }: { servers: DnsServer[] }) {
               <th className="px-5 py-3.5 font-medium">Endereço DNS</th>
               <th className="px-5 py-3.5 font-medium">Código de Parceria</th>
               <th className="px-5 py-3.5 font-medium">Status</th>
+              <th className="px-5 py-3.5 font-medium">Vencimento</th>
               <th className="px-5 py-3.5 text-right font-medium">Ações</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-edge">
             {servers.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-5 py-14 text-center">
+                <td colSpan={7} className="px-5 py-14 text-center">
                   <Server className="mx-auto mb-3 size-8 text-zinc-700" />
                   <p className="text-zinc-400">Nenhuma DNS cadastrada ainda.</p>
                   <p className="mt-1 text-xs text-zinc-600">
@@ -109,8 +123,23 @@ export function DnsManager({ servers }: { servers: DnsServer[] }) {
                   <td className="px-5 py-4">
                     <StatusBadge active={server.status} />
                   </td>
+                  <td className="px-5 py-4 text-sm text-zinc-300">
+                    <span className={server.expires_at && !isDnsSubscriptionValid(server) ? "text-accent" : ""}>
+                      {formatDate(server.expires_at)}
+                    </span>
+                  </td>
                   <td className="px-5 py-4">
                     <div className="flex justify-end gap-1">
+                      <button
+                        type="button"
+                        onClick={() => renew(server)}
+                        disabled={pending}
+                        title="Renovar +30 dias"
+                        className="inline-flex items-center gap-1.5 rounded-md border border-edge px-2.5 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:border-accent hover:bg-accent/10 hover:text-white disabled:opacity-40"
+                      >
+                        <RefreshCw className="size-3.5" />
+                        Renovar
+                      </button>
                       <IconButton label="Editar" onClick={() => openEdit(server)} disabled={pending}>
                         <Pencil className="size-4" />
                       </IconButton>
@@ -160,6 +189,14 @@ export function DnsManager({ servers }: { servers: DnsServer[] }) {
             />
           </Field>
 
+          <Field label="Vencimento da mensalidade" hint="Opcional. Deixe em branco se não houver data.">
+            <Input
+              type="date"
+              value={form.expires_at}
+              onChange={(e) => setForm({ ...form, expires_at: e.target.value })}
+            />
+          </Field>
+
           <label className="flex items-center gap-3 rounded-lg border border-edge bg-surface px-3 py-2.5">
             <input
               type="checkbox"
@@ -191,11 +228,16 @@ export function DnsManager({ servers }: { servers: DnsServer[] }) {
   );
 }
 
-function PartnerCode({ code }: { code: string }) {
+function PartnerCode({ code }: { code: string | null }) {
   const [copied, setCopied] = useState(false);
+  const value = code ?? "";
+
+  if (!value) {
+    return <span className="text-zinc-500">—</span>;
+  }
 
   function copy() {
-    void navigator.clipboard.writeText(code);
+    void navigator.clipboard.writeText(value);
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   }
@@ -207,7 +249,7 @@ function PartnerCode({ code }: { code: string }) {
       title="Copiar código"
       className="group inline-flex items-center gap-2 rounded-md bg-accent/10 px-2.5 py-1 font-mono text-sm tracking-widest text-red-300 transition-colors hover:bg-accent/20"
     >
-      {code}
+      {value}
       {copied ? (
         <Check className="size-3.5 text-white" />
       ) : (

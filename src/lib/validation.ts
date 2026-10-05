@@ -58,6 +58,17 @@ export function normalizeMac(value: string): string {
   return hex.slice(0, 12).match(/.{2}/g)!.join(":");
 }
 
+const optionalDate = z
+  .union([z.string(), z.null(), z.undefined()])
+  .transform((value) => {
+    if (value == null) return null;
+    const trimmed = String(value).trim();
+    if (!trimmed) return null;
+    const date = trimmed.includes("T") ? new Date(trimmed) : new Date(`${trimmed}T23:59:59.000Z`);
+    if (Number.isNaN(date.getTime())) return null;
+    return date.toISOString();
+  });
+
 export const dnsServerSchema = z.object({
   title: z.string().trim().min(2, "Título precisa ter ao menos 2 caracteres").max(120),
   dns_url: z
@@ -66,6 +77,7 @@ export const dnsServerSchema = z.object({
     .max(255)
     .regex(/^https?:\/\/.+/i, "Endereço DNS deve começar com http:// ou https://"),
   status: z.boolean().default(true),
+  expires_at: optionalDate,
 });
 
 export const appUserSchema = z.object({
@@ -78,6 +90,8 @@ export const appUserSchema = z.object({
     .trim()
     .regex(/^[0-9]{4,8}$/, "PIN deve conter de 4 a 8 dígitos")
     .default("0000"),
+  expires_at: optionalDate,
+  is_activated: z.boolean().default(false),
 });
 
 export const handshakeSchema = z.object({

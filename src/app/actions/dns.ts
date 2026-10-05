@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 
+import { nextDnsRenewalDate } from "@/lib/access";
 import { hasValidSession } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import type { ActionResult } from "@/lib/types";
@@ -42,6 +43,31 @@ export async function updateDnsServer(id: number, input: unknown): Promise<Actio
     .eq("id", id);
 
   if (error) return { ok: false, error: `Não foi possível atualizar a DNS: ${error.message}` };
+
+  revalidatePath("/dashboard/dns");
+  revalidatePath("/dashboard/users");
+  return { ok: true };
+}
+
+export async function renewDnsServer(id: number): Promise<ActionResult> {
+  const denied = await guard();
+  if (denied) return denied;
+
+  const { data, error: loadError } = await supabaseAdmin()
+    .from("dns_servers")
+    .select("expires_at")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (loadError) return { ok: false, error: `Não foi possível renovar a DNS: ${loadError.message}` };
+  if (!data) return { ok: false, error: "DNS não encontrada." };
+
+  const { error } = await supabaseAdmin()
+    .from("dns_servers")
+    .update({ expires_at: nextDnsRenewalDate(data.expires_at) })
+    .eq("id", id);
+
+  if (error) return { ok: false, error: `Não foi possível renovar a DNS: ${error.message}` };
 
   revalidatePath("/dashboard/dns");
   revalidatePath("/dashboard/users");

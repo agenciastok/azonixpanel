@@ -16,7 +16,7 @@ export async function listDnsServers(): Promise<DnsServer[]> {
 export async function listAppUsers(): Promise<AppUserWithDns[]> {
   const { data, error } = await supabaseAdmin()
     .from("app_users")
-    .select("*, dns_servers(id, title, partner_code)")
+    .select("*, dns_servers(id, title, partner_code, status, expires_at)")
     .order("id", { ascending: true });
 
   if (error) throw new Error(`Falha ao carregar usuários: ${error.message}`);

@@ -38,15 +38,23 @@ function asDevice(value: unknown): DeviceRecord | null {
   };
 }
 
-export async function findDevice(mac: string): Promise<DeviceRecord | null> {
+export async function findDevices(mac: string): Promise<DeviceRecord[]> {
   const { data, error } = await supabaseAdmin()
     .from("app_users")
     .select(DEVICE_COLUMNS)
     .eq("mac_address", mac)
-    .maybeSingle();
+    .order("id", { ascending: true });
 
   if (error) throw error;
-  return asDevice(data);
+  return (data ?? [])
+    .map((row) => asDevice(row))
+    .filter((row): row is DeviceRecord => row != null);
+}
+
+export async function findDevice(mac: string): Promise<DeviceRecord | null> {
+  const rows = await findDevices(mac);
+  const active = [...rows].reverse().find((row) => activeCredentials(row));
+  return active ?? rows.find((row) => row.dns_id == null) ?? rows.at(-1) ?? null;
 }
 
 export async function findDnsByCode(code: string): Promise<LinkedDns | null> {
@@ -105,11 +113,24 @@ export async function linkDevice(
   const password = pickCredential(provided.password, existing?.password, mac);
   if (!username || !password) return null;
 
-  if (existing) {
+  const rows = await findDevices(mac);
+  const sameList = rows.find((row) => row.dns_id === dnsId);
+  const pending = rows.find((row) => row.dns_id == null);
+
+  if (sameList) {
+    const { error } = await supabaseAdmin()
+      .from("app_users")
+      .update({ username, password })
+      .eq("id", sameList.id);
+    if (error) throw error;
+    return { username, password };
+  }
+
+  if (pending && rows.length === 1) {
     const { error } = await supabaseAdmin()
       .from("app_users")
       .update({ dns_id: dnsId, username, password })
-      .eq("id", existing.id);
+      .eq("id", pending.id);
     if (error) throw error;
     return { username, password };
   }
@@ -123,11 +144,20 @@ export async function linkDevice(
   const { error } = await supabaseAdmin().from("app_users").insert(row);
 
   if (error?.code === "23505") {
-    const again = await findDevice(mac);
-    if (!again) throw error;
-    return linkDevice(mac, dnsId, again, provided);
+    const again = await findDevices(mac);
+    const match = again.find((item) => item.dns_id === dnsId);
+    if (!match) throw error;
+    const update = await supabaseAdmin()
+      .from("app_users")
+      .update({ username, password })
+      .eq("id", match.id);
+    if (update.error) throw update.error;
+    return { username, password };
   }
   if (error) throw error;
+  if (pending) {
+    await supabaseAdmin().from("app_users").delete().eq("id", pending.id);
+  }
   return { username, password };
 }
 

@@ -8,6 +8,7 @@ import { Field, FormError, GhostButton, Input, PrimaryButton, Select } from "@/c
 import { IconButton } from "@/components/ui/icon-button";
 import { Modal } from "@/components/ui/modal";
 import { PageHeader } from "@/components/ui/page-header";
+import { formatDate, isAppAccessValid, isPartnerClient, toDateInput } from "@/lib/access";
 import type { AppUserWithDns, DnsServer } from "@/lib/types";
 
 type FormState = {
@@ -16,6 +17,8 @@ type FormState = {
   username: string;
   password: string;
   parental_pin: string;
+  expires_at: string;
+  is_activated: boolean;
 };
 
 const EMPTY: FormState = {
@@ -24,6 +27,8 @@ const EMPTY: FormState = {
   username: "",
   password: "",
   parental_pin: "0000",
+  expires_at: "",
+  is_activated: false,
 };
 
 export function UsersManager({
@@ -74,6 +79,8 @@ export function UsersManager({
       username: user.username,
       password: user.password,
       parental_pin: user.parental_pin,
+      expires_at: toDateInput(user.expires_at),
+      is_activated: user.is_activated,
     });
     setError(null);
     setOpen(true);
@@ -172,13 +179,15 @@ export function UsersManager({
               <th className="px-5 py-3.5 font-medium">Nome de Usuário</th>
               <th className="px-5 py-3.5 font-medium">Senha</th>
               <th className="px-5 py-3.5 font-medium">PIN Parental</th>
+              <th className="px-5 py-3.5 font-medium">Vencimento</th>
+              <th className="px-5 py-3.5 font-medium">Acesso</th>
               <th className="px-5 py-3.5 text-right font-medium">Ações</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-edge">
             {filteredUsers.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-5 py-14 text-center">
+                <td colSpan={8} className="px-5 py-14 text-center">
                   <MonitorSmartphone className="mx-auto mb-3 size-8 text-zinc-700" />
                   <p className="text-zinc-400">
                     {dnsFilter
@@ -219,6 +228,10 @@ export function UsersManager({
                     </div>
                   </td>
                   <td className="px-5 py-4 font-mono text-zinc-400">{user.parental_pin}</td>
+                  <td className="px-5 py-4 text-sm text-zinc-300">{formatDate(user.expires_at)}</td>
+                  <td className="px-5 py-4">
+                    <AccessBadge user={user} />
+                  </td>
                   <td className="px-5 py-4">
                     <div className="flex justify-end gap-1">
                       <IconButton label="Editar" onClick={() => openEdit(user)} disabled={pending}>
@@ -304,6 +317,29 @@ export function UsersManager({
             />
           </Field>
 
+          <Field label="Vencimento do MAC" hint="Opcional. Usado na ativação anual.">
+            <Input
+              type="date"
+              value={form.expires_at}
+              onChange={(e) => setForm({ ...form, expires_at: e.target.value })}
+            />
+          </Field>
+
+          <label className="flex items-center gap-3 rounded-lg border border-edge bg-surface px-3 py-2.5">
+            <input
+              type="checkbox"
+              checked={form.is_activated}
+              onChange={(e) => setForm({ ...form, is_activated: e.target.checked })}
+              className="size-4 accent-red-600"
+            />
+            <span className="text-sm text-zinc-300">
+              MAC ativado (anual/definitivo)
+              <span className="block text-xs text-zinc-500">
+                Sem isso, acesso direto sem partner_code expira em 7 dias.
+              </span>
+            </span>
+          </label>
+
           <FormError message={error} />
 
           <div className="flex justify-end gap-2 pt-1">
@@ -317,5 +353,37 @@ export function UsersManager({
         </form>
       </Modal>
     </>
+  );
+}
+
+function AccessBadge({ user }: { user: AppUserWithDns }) {
+  if (isPartnerClient(user)) {
+    return (
+      <span className="inline-flex rounded-full bg-zinc-500/10 px-2.5 py-1 text-xs font-medium text-zinc-300">
+        Parceiro
+      </span>
+    );
+  }
+
+  if (user.is_activated && isAppAccessValid(user)) {
+    return (
+      <span className="inline-flex rounded-full bg-accent/15 px-2.5 py-1 text-xs font-medium text-red-300">
+        Ativado
+      </span>
+    );
+  }
+
+  if (isAppAccessValid(user)) {
+    return (
+      <span className="inline-flex rounded-full bg-zinc-500/10 px-2.5 py-1 text-xs font-medium text-zinc-400">
+        Teste 7 dias
+      </span>
+    );
+  }
+
+  return (
+    <span className="inline-flex rounded-full bg-accent/15 px-2.5 py-1 text-xs font-medium text-accent">
+      Expirado
+    </span>
   );
 }
