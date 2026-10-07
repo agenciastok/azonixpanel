@@ -39,6 +39,24 @@ const optionalCredential = z
 
 export const devicePingSchema = z.object({
   mac: deviceIdSchema,
+  device_key: z
+    .string()
+    .trim()
+    .regex(/^[0-9]{6}$/, "Chave do dispositivo inválida")
+    .optional(),
+});
+
+export const deviceDeleteListSchema = z.object({
+  mac: deviceIdSchema,
+  list_id: z.coerce.number().int().positive().optional(),
+  username: z.string().trim().max(120).optional(),
+  dns_url: z.string().trim().max(2000).optional(),
+  m3u_url: z.string().trim().max(4000).optional(),
+});
+
+export const devicePinSchema = z.object({
+  mac: deviceIdSchema,
+  pin: z.string().trim().regex(/^[0-9]{4}$/, "PIN deve conter 4 dígitos"),
 });
 
 export const deviceActivateSchema = z.object({
@@ -80,19 +98,48 @@ export const dnsServerSchema = z.object({
   expires_at: optionalDate,
 });
 
-export const appUserSchema = z.object({
-  dns_id: z.coerce.number().int().positive("Selecione uma DNS"),
-  mac_address: macAddressSchema,
-  username: z.string().trim().min(1, "Usuário é obrigatório").max(120),
-  password: z.string().trim().min(1, "Senha é obrigatória").max(120),
-  parental_pin: z
-    .string()
-    .trim()
-    .regex(/^[0-9]{4,8}$/, "PIN deve conter de 4 a 8 dígitos")
-    .default("0000"),
-  expires_at: optionalDate,
-  is_activated: z.boolean().default(false),
-});
+const optionalText = z
+  .union([z.string(), z.null(), z.undefined()])
+  .transform((value) => {
+    const trimmed = value == null ? "" : String(value).trim();
+    return trimmed ? trimmed : null;
+  });
+
+export const appUserSchema = z
+  .object({
+    dns_id: z.union([z.literal(""), z.null(), z.undefined(), z.coerce.number().int().positive()]).transform((value) =>
+      value === "" || value == null ? null : value,
+    ),
+    mac_address: macAddressSchema,
+    device_key: z
+      .union([z.string(), z.null(), z.undefined()])
+      .transform((value) => (value == null ? "" : String(value).trim()))
+      .refine((value) => value === "" || /^[0-9]{6}$/.test(value), "Device key deve conter 6 dígitos")
+      .transform((value) => (value ? value : null)),
+    username: z.string().trim().max(120).default(""),
+    password: z.string().trim().max(120).default(""),
+    playlist_name: optionalText,
+    playlist_type: optionalText,
+    m3u_url: optionalText,
+    epg_url: optionalText,
+    parental_pin: z
+      .string()
+      .trim()
+      .regex(/^[0-9]{4,8}$/, "PIN deve conter de 4 a 8 dígitos")
+      .default("0000"),
+    expires_at: optionalDate,
+    is_activated: z.boolean().default(false),
+  })
+  .superRefine((data, ctx) => {
+    const xtream = data.dns_id != null && data.username.length > 0 && data.password.length > 0;
+    const m3u = Boolean(data.m3u_url);
+    if (!xtream && !m3u) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Informe DNS + usuário + senha, ou uma URL M3U.",
+      });
+    }
+  });
 
 export const handshakeSchema = z.object({
   code: z

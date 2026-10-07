@@ -14,8 +14,13 @@ import type { AppUserWithDns, DnsServer } from "@/lib/types";
 type FormState = {
   dns_id: string;
   mac_address: string;
+  device_key: string;
   username: string;
   password: string;
+  playlist_name: string;
+  playlist_type: string;
+  m3u_url: string;
+  epg_url: string;
   parental_pin: string;
   expires_at: string;
   is_activated: boolean;
@@ -24,12 +29,27 @@ type FormState = {
 const EMPTY: FormState = {
   dns_id: "",
   mac_address: "",
+  device_key: "",
   username: "",
   password: "",
+  playlist_name: "",
+  playlist_type: "",
+  m3u_url: "",
+  epg_url: "",
   parental_pin: "0000",
   expires_at: "",
   is_activated: false,
 };
+
+function rowKey(user: AppUserWithDns) {
+  return `${user.mac_address}-${user.list_id ?? "pending"}`;
+}
+
+function listKind(user: AppUserWithDns) {
+  if (user.m3u_url) return "M3U";
+  if (user.dns_id != null) return "Xtream";
+  return "Pendente";
+}
 
 export function UsersManager({
   users,
@@ -42,27 +62,32 @@ export function UsersManager({
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<FormState>(EMPTY);
   const [error, setError] = useState<string | null>(null);
-  const [revealed, setRevealed] = useState<Set<number>>(new Set());
+  const [revealed, setRevealed] = useState<Set<string>>(new Set());
   const [dnsFilter, setDnsFilter] = useState("");
   const [pending, startTransition] = useTransition();
 
+  const deviceCount = useMemo(() => new Set(users.map((user) => user.mac_address)).size, [users]);
+
   const usersByDns = useMemo(() => {
-    const counts = new Map<number, number>();
+    const counts = new Map<number | "pending", number>();
     for (const user of users) {
-      if (user.dns_id == null) continue;
-      counts.set(user.dns_id, (counts.get(user.dns_id) ?? 0) + 1);
+      const key = user.dns_id == null ? "pending" : user.dns_id;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
     }
     return counts;
   }, [users]);
 
   const filteredUsers = useMemo(() => {
     if (!dnsFilter) return users;
+    if (dnsFilter === "pending") return users.filter((user) => user.dns_id == null);
     const selectedId = Number(dnsFilter);
     return users.filter((user) => user.dns_id === selectedId);
   }, [users, dnsFilter]);
 
   const selectedServer = servers.find((server) => String(server.id) === dnsFilter);
-  const selectedTotal = dnsFilter ? (usersByDns.get(Number(dnsFilter)) ?? 0) : users.length;
+  const selectedTotal = dnsFilter
+    ? (usersByDns.get(dnsFilter === "pending" ? "pending" : Number(dnsFilter)) ?? 0)
+    : users.length;
 
   function openCreate() {
     setEditing(null);
@@ -76,8 +101,13 @@ export function UsersManager({
     setForm({
       dns_id: user.dns_id == null ? "" : String(user.dns_id),
       mac_address: user.mac_address,
+      device_key: user.device_key ?? "",
       username: user.username,
       password: user.password,
+      playlist_name: user.playlist_name ?? "",
+      playlist_type: user.playlist_type ?? "",
+      m3u_url: user.m3u_url ?? "",
+      epg_url: user.epg_url ?? "",
       parental_pin: user.parental_pin,
       expires_at: toDateInput(user.expires_at),
       is_activated: user.is_activated,
@@ -92,7 +122,7 @@ export function UsersManager({
 
     startTransition(async () => {
       const result = editing
-        ? await updateAppUser(editing.id, form)
+        ? await updateAppUser(editing.mac_address, form, editing.list_id)
         : await createAppUser(form);
 
       if (result.ok) setOpen(false);
@@ -101,15 +131,19 @@ export function UsersManager({
   }
 
   function remove(user: AppUserWithDns) {
-    if (!window.confirm(`Deletar o dispositivo ${user.mac_address}?`)) return;
+    const label =
+      user.list_id == null
+        ? `Deletar o dispositivo ${user.mac_address}?`
+        : `Deletar a lista ${user.list_id} do MAC ${user.mac_address}?`;
+    if (!window.confirm(label)) return;
 
     startTransition(async () => {
-      const result = await deleteAppUser(user.id);
+      const result = await deleteAppUser(user.mac_address, user.list_id);
       if (!result.ok) window.alert(result.error);
     });
   }
 
-  function toggleReveal(id: number) {
+  function toggleReveal(id: string) {
     setRevealed((current) => {
       const next = new Set(current);
       if (next.has(id)) next.delete(id);
@@ -122,63 +156,66 @@ export function UsersManager({
     <>
       <PageHeader
         title="Gerenciamento de Usuários"
-        subtitle={`${users.length} ${users.length === 1 ? "dispositivo vinculado" : "dispositivos vinculados"}`}
+        subtitle={`${users.length} ${users.length === 1 ? "lista" : "listas"} · ${deviceCount} ${deviceCount === 1 ? "dispositivo" : "dispositivos"}`}
         action={
-          <PrimaryButton type="button" onClick={openCreate} disabled={servers.length === 0}>
+          <PrimaryButton type="button" onClick={openCreate}>
             <Plus className="size-4" />
-            Vincular dispositivo
+            Adicionar lista
           </PrimaryButton>
         }
       />
 
-      {servers.length === 0 ? (
-        <p className="mb-6 rounded-lg border border-edge bg-panel-raised px-4 py-3 text-sm text-zinc-300">
-          Cadastre ao menos uma DNS antes de vincular dispositivos.
-        </p>
-      ) : (
-        <div className="mb-6 flex flex-wrap items-end justify-between gap-4 rounded-xl border border-edge bg-panel px-5 py-4">
-          <label className="min-w-64 flex-1 space-y-1.5">
-            <span className="flex items-center gap-2 text-sm font-medium text-zinc-300">
-              <Search className="size-4 text-accent" />
-              Pesquisar por DNS
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4 rounded-xl border border-edge bg-panel px-5 py-4">
+        <label className="min-w-64 flex-1 space-y-1.5">
+          <span className="flex items-center gap-2 text-sm font-medium text-zinc-300">
+            <Search className="size-4 text-accent" />
+            Pesquisar por DNS
+          </span>
+          <Select
+            value={dnsFilter}
+            onChange={(e) => setDnsFilter(e.target.value)}
+            aria-label="Filtrar listas por DNS"
+          >
+            <option value="">Todas as listas</option>
+            <option value="pending">Sem DNS / M3U</option>
+            {servers.map((server) => (
+              <option key={server.id} value={server.id}>
+                {server.id} - {server.title}
+              </option>
+            ))}
+          </Select>
+        </label>
+
+        <div className="rounded-lg border border-edge bg-surface px-4 py-2.5">
+          <p className="text-xs uppercase tracking-wider text-zinc-500">
+            {dnsFilter === "pending"
+              ? "Sem DNS / M3U"
+              : selectedServer
+                ? `${selectedServer.id} - ${selectedServer.title}`
+                : "Todas as listas"}
+          </p>
+          <p className="mt-0.5 text-lg font-semibold text-white">
+            {selectedTotal}{" "}
+            <span className="text-sm font-normal text-zinc-400">
+              {selectedTotal === 1 ? "lista" : "listas"}
             </span>
-            <Select
-              value={dnsFilter}
-              onChange={(e) => setDnsFilter(e.target.value)}
-              aria-label="Filtrar usuários por DNS"
-            >
-              <option value="">Todas as DNS</option>
-              {servers.map((server) => (
-                <option key={server.id} value={server.id}>
-                  {server.id} - {server.title}
-                </option>
-              ))}
-            </Select>
-          </label>
-
-          <div className="rounded-lg border border-edge bg-surface px-4 py-2.5">
-            <p className="text-xs uppercase tracking-wider text-zinc-500">
-              {selectedServer ? `${selectedServer.id} - ${selectedServer.title}` : "Todas as DNS"}
-            </p>
-            <p className="mt-0.5 text-lg font-semibold text-white">
-              {selectedTotal}{" "}
-              <span className="text-sm font-normal text-zinc-400">
-                {selectedTotal === 1 ? "usuário" : "usuários"}
-              </span>
-            </p>
-          </div>
+          </p>
         </div>
-      )}
+      </div>
 
-      <div className="overflow-hidden rounded-xl border border-edge bg-panel">
-        <table className="w-full text-left text-sm">
+      <div className="overflow-x-auto rounded-xl border border-edge bg-panel">
+        <table className="w-full min-w-[1100px] text-left text-sm">
           <thead className="border-b border-edge text-xs uppercase tracking-wider text-zinc-500">
             <tr>
+              <th className="px-5 py-3.5 font-medium">Lista</th>
               <th className="px-5 py-3.5 font-medium">ID DNS</th>
               <th className="px-5 py-3.5 font-medium">Endereço MAC</th>
-              <th className="px-5 py-3.5 font-medium">Nome de Usuário</th>
+              <th className="px-5 py-3.5 font-medium">Device Key</th>
+              <th className="px-5 py-3.5 font-medium">Tipo</th>
+              <th className="px-5 py-3.5 font-medium">Nome</th>
+              <th className="px-5 py-3.5 font-medium">Usuário</th>
               <th className="px-5 py-3.5 font-medium">Senha</th>
-              <th className="px-5 py-3.5 font-medium">PIN Parental</th>
+              <th className="px-5 py-3.5 font-medium">PIN</th>
               <th className="px-5 py-3.5 font-medium">Vencimento</th>
               <th className="px-5 py-3.5 font-medium">Acesso</th>
               <th className="px-5 py-3.5 text-right font-medium">Ações</th>
@@ -187,21 +224,24 @@ export function UsersManager({
           <tbody className="divide-y divide-edge">
             {filteredUsers.length === 0 ? (
               <tr>
-                <td colSpan={8} className="px-5 py-14 text-center">
+                <td colSpan={12} className="px-5 py-14 text-center">
                   <MonitorSmartphone className="mx-auto mb-3 size-8 text-zinc-700" />
                   <p className="text-zinc-400">
                     {dnsFilter
-                      ? "Nenhum usuário vinculado a esta DNS."
-                      : "Nenhum dispositivo vinculado ainda."}
+                      ? "Nenhuma lista encontrada neste filtro."
+                      : "Nenhuma lista cadastrada ainda."}
                   </p>
                 </td>
               </tr>
             ) : (
               filteredUsers.map((user) => (
-                <tr key={user.id} className="transition-colors hover:bg-panel-raised/60">
+                <tr key={rowKey(user)} className="transition-colors hover:bg-panel-raised/60">
+                  <td className="px-5 py-4 font-mono text-xs text-zinc-400">
+                    {user.list_id == null ? "—" : user.list_id}
+                  </td>
                   <td className="px-5 py-4">
                     {user.dns_id == null ? (
-                      <span className="text-zinc-400">Pendente</span>
+                      <span className="text-zinc-400">—</span>
                     ) : (
                       <span className="text-zinc-200">
                         {user.dns_id} - {user.dns_servers?.title ?? "DNS"}
@@ -209,22 +249,33 @@ export function UsersManager({
                     )}
                   </td>
                   <td className="px-5 py-4 font-mono text-xs text-zinc-300">{user.mac_address}</td>
-                  <td className="px-5 py-4 text-zinc-300">{user.username}</td>
+                  <td className="px-5 py-4 font-mono text-xs text-zinc-300">{user.device_key ?? "—"}</td>
+                  <td className="px-5 py-4 text-zinc-300">{listKind(user)}</td>
+                  <td className="max-w-40 truncate px-5 py-4 text-zinc-300" title={user.playlist_name ?? user.m3u_url ?? ""}>
+                    {user.playlist_name || "—"}
+                  </td>
+                  <td className="px-5 py-4 text-zinc-300">{user.username || "—"}</td>
                   <td className="px-5 py-4">
                     <div className="flex items-center gap-2">
                       <span className="font-mono text-xs text-zinc-400">
-                        {revealed.has(user.id) ? user.password : "•".repeat(8)}
+                        {user.password
+                          ? revealed.has(rowKey(user))
+                            ? user.password
+                            : "•".repeat(8)
+                          : "—"}
                       </span>
-                      <IconButton
-                        label={revealed.has(user.id) ? "Ocultar senha" : "Mostrar senha"}
-                        onClick={() => toggleReveal(user.id)}
-                      >
-                        {revealed.has(user.id) ? (
-                          <EyeOff className="size-3.5" />
-                        ) : (
-                          <Eye className="size-3.5" />
-                        )}
-                      </IconButton>
+                      {user.password ? (
+                        <IconButton
+                          label={revealed.has(rowKey(user)) ? "Ocultar senha" : "Mostrar senha"}
+                          onClick={() => toggleReveal(rowKey(user))}
+                        >
+                          {revealed.has(rowKey(user)) ? (
+                            <EyeOff className="size-3.5" />
+                          ) : (
+                            <Eye className="size-3.5" />
+                          )}
+                        </IconButton>
+                      ) : null}
                     </div>
                   </td>
                   <td className="px-5 py-4 font-mono text-zinc-400">{user.parental_pin}</td>
@@ -257,19 +308,13 @@ export function UsersManager({
       <Modal
         open={open}
         onClose={() => setOpen(false)}
-        title={editing ? "Editar dispositivo" : "Vincular dispositivo"}
-        description="As credenciais são as do servidor parceiro que o app vai usar."
+        title={editing ? "Editar lista" : "Adicionar lista"}
+        description="Cada linha vem da tabela lists, com MAC e device key do aparelho."
       >
         <form onSubmit={submit} className="space-y-4">
-          <Field label="DNS">
-            <Select
-              value={form.dns_id}
-              onChange={(e) => setForm({ ...form, dns_id: e.target.value })}
-              required
-            >
-              <option value="" disabled>
-                Selecione uma DNS
-              </option>
+          <Field label="DNS" hint="Opcional para listas M3U.">
+            <Select value={form.dns_id} onChange={(e) => setForm({ ...form, dns_id: e.target.value })}>
+              <option value="">Sem DNS</option>
               {servers.map((server) => (
                 <option key={server.id} value={server.id}>
                   {server.id} - {server.title}
@@ -278,14 +323,25 @@ export function UsersManager({
             </Select>
           </Field>
 
-          <Field label="Endereço MAC" hint="Formato AA:BB:CC:DD:EE:FF.">
-            <Input
-              value={form.mac_address}
-              onChange={(e) => setForm({ ...form, mac_address: e.target.value })}
-              placeholder="EE:9E:C1:11:E0:BE"
-              required
-            />
-          </Field>
+          <div className="grid grid-cols-2 gap-4">
+            <Field label="Endereço MAC" hint="Formato AA:BB:CC:DD:EE:FF.">
+              <Input
+                value={form.mac_address}
+                onChange={(e) => setForm({ ...form, mac_address: e.target.value })}
+                placeholder="EE:9E:C1:11:E0:BE"
+                required
+              />
+            </Field>
+            <Field label="Device key" hint="6 dígitos. Opcional.">
+              <Input
+                value={form.device_key}
+                onChange={(e) => setForm({ ...form, device_key: e.target.value })}
+                placeholder="123456"
+                inputMode="numeric"
+                maxLength={6}
+              />
+            </Field>
+          </div>
 
           <div className="grid grid-cols-2 gap-4">
             <Field label="Nome de usuário">
@@ -293,7 +349,6 @@ export function UsersManager({
                 value={form.username}
                 onChange={(e) => setForm({ ...form, username: e.target.value })}
                 placeholder="796889114"
-                required
               />
             </Field>
 
@@ -302,10 +357,45 @@ export function UsersManager({
                 value={form.password}
                 onChange={(e) => setForm({ ...form, password: e.target.value })}
                 placeholder="377137574"
-                required
               />
             </Field>
           </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <Field label="Nome da lista">
+              <Input
+                value={form.playlist_name}
+                onChange={(e) => setForm({ ...form, playlist_name: e.target.value })}
+                placeholder="testem3u"
+              />
+            </Field>
+            <Field label="Tipo">
+              <Select
+                value={form.playlist_type}
+                onChange={(e) => setForm({ ...form, playlist_type: e.target.value })}
+              >
+                <option value="">Não informado</option>
+                <option value="xtream">Xtream</option>
+                <option value="url">M3U / URL</option>
+              </Select>
+            </Field>
+          </div>
+
+          <Field label="URL M3U">
+            <Input
+              value={form.m3u_url}
+              onChange={(e) => setForm({ ...form, m3u_url: e.target.value })}
+              placeholder="http://servidor/get.php?..."
+            />
+          </Field>
+
+          <Field label="URL EPG">
+            <Input
+              value={form.epg_url}
+              onChange={(e) => setForm({ ...form, epg_url: e.target.value })}
+              placeholder="http://servidor/xmltv.php"
+            />
+          </Field>
 
           <Field label="PIN parental" hint="4 a 8 dígitos. Padrão: 0000.">
             <Input
@@ -347,7 +437,7 @@ export function UsersManager({
               Cancelar
             </GhostButton>
             <PrimaryButton type="submit" disabled={pending}>
-              {pending ? "Salvando..." : editing ? "Salvar alterações" : "Vincular"}
+              {pending ? "Salvando..." : editing ? "Salvar alterações" : "Adicionar"}
             </PrimaryButton>
           </div>
         </form>

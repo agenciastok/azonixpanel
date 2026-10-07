@@ -1,0 +1,1 @@
+ALTER TABLE device_macs ADD COLUMN IF NOT EXISTS device_key VARCHAR(6);

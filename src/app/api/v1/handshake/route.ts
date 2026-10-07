@@ -50,15 +50,28 @@ export async function POST(request: Request) {
     return error("Esta DNS está inativa. Procure o seu revendedor.", 400);
   }
 
-  const { data: user, error: userError } = await supabase
-    .from("app_users")
-    .select("username, password, parental_pin")
-    .eq("dns_id", dns.id)
+  const account = await supabase
+    .from("device_macs")
+    .select("parental_pin")
     .eq("mac_address", mac)
     .maybeSingle();
 
-  if (userError) {
-    console.error("[handshake] falha ao consultar app_users", userError);
+  if (account.error) {
+    console.error("[handshake] falha ao consultar device_macs", account.error);
+    return error("Erro interno ao consultar o dispositivo.", 500);
+  }
+
+  const list = await supabase
+    .from("lists")
+    .select("username, password")
+    .eq("mac_address", mac)
+    .eq("dns_id", dns.id)
+    .order("id", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (list.error) {
+    console.error("[handshake] falha ao consultar lists", list.error);
     return error("Erro interno ao consultar o dispositivo.", 500);
   }
 
@@ -69,12 +82,12 @@ export async function POST(request: Request) {
       dns_url: dns.dns_url,
       // Dispositivo ainda não liberado pelo revendedor: o app recebe a DNS,
       // mas sem credenciais, e deve exibir a tela de ativação.
-      registered: Boolean(user),
-      user_data: user
+      registered: Boolean(list.data),
+      user_data: list.data
         ? {
-            username: user.username,
-            password: user.password,
-            pin: user.parental_pin,
+            username: list.data.username,
+            password: list.data.password,
+            pin: account.data?.parental_pin ?? "0000",
           }
         : null,
     },

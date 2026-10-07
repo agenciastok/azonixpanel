@@ -78,7 +78,7 @@ export async function deleteDnsServer(id: number): Promise<ActionResult> {
   const denied = await guard();
   if (denied) return denied;
 
-  // ON DELETE CASCADE remove junto todos os dispositivos vinculados.
+  // lists.dns_id é ON DELETE RESTRICT: DNS com listas vinculadas não pode ser apagada.
   const { error } = await supabaseAdmin().from("dns_servers").delete().eq("id", id);
 
   if (error) return { ok: false, error: `Não foi possível deletar a DNS: ${error.message}` };

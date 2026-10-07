@@ -1,7 +1,12 @@
 import type { NextConfig } from "next";
 
+import { PRODUCTION_URL } from "./src/lib/site";
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  env: {
+    APP_URL: process.env.APP_URL ?? PRODUCTION_URL,
+  },
   async headers() {
     return [
       {

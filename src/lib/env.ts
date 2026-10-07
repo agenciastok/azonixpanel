@@ -1,5 +1,7 @@
 import "server-only";
 
+import { resolveAppUrl } from "@/lib/site";
+
 function required(name: string): string {
   const value = process.env[name];
   if (!value) {
@@ -22,5 +24,8 @@ export const env = {
   },
   get authSecret() {
     return required("AUTH_SECRET");
+  },
+  get appUrl() {
+    return resolveAppUrl();
   },
 };

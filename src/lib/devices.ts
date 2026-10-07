@@ -1,54 +1,244 @@
 import "server-only";
 
 import { supabaseAdmin } from "@/lib/supabase";
-import type { Database } from "@/lib/types";
 
 export const ACCESS_DENIED = "Dados de acesso incorretos";
-
-type AppUserInsert = Database["public"]["Tables"]["app_users"]["Insert"];
 
 export type LinkedDns = {
   id: number;
   dns_url: string;
   status: boolean;
+  partner_code?: string | null;
+  expires_at?: string | null;
 };
 
 export type DeviceRecord = {
-  id: number;
+  listId: number | null;
   dns_id: number | null;
   mac_address: string;
   username: string;
   password: string;
+  playlistName?: string | null;
+  playlistType?: string | null;
+  m3uUrl?: string | null;
+  parental_pin?: string | null;
+  deviceKey?: string | null;
+  is_activated?: boolean | null;
+  expires_at?: string | null;
+  created_at?: string | null;
   dns_servers: LinkedDns | null;
 };
 
-const DEVICE_COLUMNS = "id, dns_id, mac_address, username, password, dns_servers(id, dns_url, status)";
+const TRIAL_MS = 7 * 24 * 60 * 60 * 1000;
 
-function asDevice(value: unknown): DeviceRecord | null {
-  if (!value || typeof value !== "object") return null;
-  const row = value as DeviceRecord & { dns_servers?: LinkedDns | LinkedDns[] | null };
-  const dns = row.dns_servers;
+function timeOf(value: string | null | undefined): number | null {
+  if (!value) return null;
+  const time = Date.parse(value);
+  return Number.isNaN(time) ? null : time;
+}
+
+function isExpired(value: string | null | undefined, now: number): boolean {
+  const time = timeOf(value);
+  return time != null && now > time;
+}
+
+export type AccessKind = "trial" | "partner" | "activated" | "expired";
+
+export type AccessDecision = {
+  blocked: boolean;
+  access: AccessKind;
+  days_remaining: number | null;
+  valid_until: string | null;
+};
+
+/**
+ * DNS inativo ou vencido bloqueia.
+ * Parceiro ativo libera sem teste e sem validade do app.
+ * expires_at nulo nunca é licença ilimitada: sem ativação e sem DNS, vale só o teste de 7 dias.
+ */
+export function describeDeviceAccess(device: DeviceRecord, now = Date.now()): AccessDecision {
+  const dns = device.dns_servers;
+  if (device.dns_id != null) {
+    if (!dns || dns.status === false || isExpired(dns.expires_at, now)) {
+      return { blocked: true, access: "expired", days_remaining: null, valid_until: null };
+    }
+    if ((dns.partner_code ?? "").trim()) {
+      return { blocked: false, access: "partner", days_remaining: null, valid_until: null };
+    }
+  }
+
+  const licenseEnd = timeOf(device.expires_at);
+  if (device.is_activated === true && licenseEnd != null && now <= licenseEnd) {
+    return {
+      blocked: false,
+      access: "activated",
+      days_remaining: null,
+      valid_until: device.expires_at ?? null,
+    };
+  }
+
+  const created = timeOf(device.created_at);
+  if (created != null && now - created <= TRIAL_MS) {
+    const left = created + TRIAL_MS - now;
+    const days = left <= 0 ? 0 : Math.ceil(left / (24 * 60 * 60 * 1000));
+    return { blocked: false, access: "trial", days_remaining: days, valid_until: null };
+  }
+
+  return { blocked: true, access: "expired", days_remaining: null, valid_until: null };
+}
+
+export function evaluateDeviceAccess(device: DeviceRecord, now = Date.now()): boolean {
+  return !describeDeviceAccess(device, now).blocked;
+}
+
+export function accessFields(device: DeviceRecord, now = Date.now()) {
+  const decision = describeDeviceAccess(device, now);
   return {
-    id: row.id,
-    dns_id: row.dns_id,
-    mac_address: row.mac_address,
-    username: row.username,
-    password: row.password,
-    dns_servers: Array.isArray(dns) ? (dns[0] ?? null) : (dns ?? null),
+    blocked: decision.blocked,
+    access: decision.access,
+    days_remaining: decision.days_remaining,
+    valid_until: decision.valid_until,
+    is_activated: device.is_activated === true,
+    expires_at: device.expires_at ?? null,
+    created_at: device.created_at ?? null,
+    dns_id: device.dns_id,
+    dns_status: device.dns_servers?.status ?? null,
+    dns_expires_at: device.dns_servers?.expires_at ?? null,
+    partner_code: device.dns_servers?.partner_code ?? null,
+    parental_pin: (device.parental_pin ?? "").trim() || "0000",
   };
 }
 
-export async function findDevices(mac: string): Promise<DeviceRecord[]> {
+export async function updateParentalPin(mac: string, pin: string): Promise<boolean> {
+  const rows = await findDevices(mac);
+  if (rows.length === 0) return false;
   const { data, error } = await supabaseAdmin()
-    .from("app_users")
-    .select(DEVICE_COLUMNS)
+    .from("device_macs")
+    .update({ parental_pin: pin })
+    .eq("mac_address", mac)
+    .select("mac_address");
+  if (error) throw error;
+  return (data ?? []).length > 0;
+}
+
+type AccountRow = {
+  mac_address: string;
+  parental_pin: string;
+  device_key: string | null;
+  is_activated: boolean;
+  expires_at: string | null;
+  created_at: string;
+};
+
+type ListQueryRow = {
+  id: number;
+  dns_id: number | null;
+  username: string;
+  password: string;
+  playlist_name: string | null;
+  playlist_type: string | null;
+  m3u_url: string | null;
+  dns_servers: LinkedDns | LinkedDns[] | null;
+};
+
+function oneDns(value: LinkedDns | LinkedDns[] | null): LinkedDns | null {
+  return Array.isArray(value) ? (value[0] ?? null) : (value ?? null);
+}
+
+/** Primeira abertura: grava o MAC e a chave de 6 dígitos. O teste conta a partir deste created_at. */
+export async function registerPending(mac: string, deviceKey?: string): Promise<void> {
+  const key = normalizeDeviceKey(deviceKey);
+  const row: { mac_address: string; device_key?: string } = { mac_address: mac };
+  if (key) row.device_key = key;
+  const { error } = await supabaseAdmin().from("device_macs").insert(row);
+  if (error?.code === "23505") {
+    if (key) await updateDeviceKey(mac, key);
+    return;
+  }
+  if (error) throw error;
+}
+
+function normalizeDeviceKey(value: string | null | undefined): string {
+  const key = (value ?? "").trim();
+  return /^[0-9]{6}$/.test(key) ? key : "";
+}
+
+/** Grava a chave do aparelho quando ela ainda não está igual no cadastro. */
+export async function updateDeviceKey(mac: string, deviceKey: string): Promise<void> {
+  const key = normalizeDeviceKey(deviceKey);
+  if (!key) return;
+  const current = await supabaseAdmin()
+    .from("device_macs")
+    .select("device_key")
+    .eq("mac_address", mac)
+    .maybeSingle();
+  if (current.error) throw current.error;
+  if (!current.data) return;
+  const stored = (current.data.device_key ?? "").trim();
+  if (stored === key) return;
+  const { error } = await supabaseAdmin()
+    .from("device_macs")
+    .update({ device_key: key })
+    .eq("mac_address", mac);
+  if (error) throw error;
+}
+
+export async function findDevices(mac: string): Promise<DeviceRecord[]> {
+  const supabase = supabaseAdmin();
+  const account = await supabase
+    .from("device_macs")
+    .select("mac_address, parental_pin, device_key, is_activated, expires_at, created_at")
+    .eq("mac_address", mac)
+    .maybeSingle();
+  if (account.error) throw account.error;
+  if (!account.data) return [];
+
+  const lists = await supabase
+    .from("lists")
+    .select("id, dns_id, username, password, playlist_name, playlist_type, m3u_url, dns_servers(id, dns_url, status, partner_code, expires_at)")
     .eq("mac_address", mac)
     .order("id", { ascending: true });
+  if (lists.error) throw lists.error;
 
-  if (error) throw error;
-  return (data ?? [])
-    .map((row) => asDevice(row))
-    .filter((row): row is DeviceRecord => row != null);
+  const base = account.data as AccountRow;
+  const rows = (lists.data ?? []) as ListQueryRow[];
+  if (rows.length === 0) {
+    return [
+      {
+        listId: null,
+        dns_id: null,
+        mac_address: base.mac_address,
+        username: "",
+        password: "",
+        playlistName: null,
+        playlistType: null,
+        m3uUrl: null,
+        parental_pin: base.parental_pin,
+        deviceKey: base.device_key,
+        is_activated: base.is_activated,
+        expires_at: base.expires_at,
+        created_at: base.created_at,
+        dns_servers: null,
+      },
+    ];
+  }
+
+  return rows.map((row) => ({
+    listId: row.id,
+    dns_id: row.dns_id,
+    mac_address: base.mac_address,
+    username: row.username,
+    password: row.password,
+    playlistName: row.playlist_name,
+    playlistType: row.playlist_type,
+    m3uUrl: row.m3u_url,
+    parental_pin: base.parental_pin,
+    deviceKey: base.device_key,
+    is_activated: base.is_activated,
+    expires_at: base.expires_at,
+    created_at: base.created_at,
+    dns_servers: oneDns(row.dns_servers),
+  }));
 }
 
 export async function findDevice(mac: string): Promise<DeviceRecord | null> {
@@ -60,23 +250,12 @@ export async function findDevice(mac: string): Promise<DeviceRecord | null> {
 export async function findDnsByCode(code: string): Promise<LinkedDns | null> {
   const { data, error } = await supabaseAdmin()
     .from("dns_servers")
-    .select("id, dns_url, status")
+    .select("id, dns_url, status, partner_code, expires_at")
     .eq("partner_code", code)
     .maybeSingle();
 
   if (error) throw error;
   return data;
-}
-
-export async function registerPending(mac: string): Promise<void> {
-  const row: AppUserInsert = {
-    mac_address: mac,
-    dns_id: null,
-    username: "",
-    password: "",
-  };
-  const { error } = await supabaseAdmin().from("app_users").insert(row);
-  if (error && error.code !== "23505") throw error;
 }
 
 function hexBody(value: string): string {
@@ -108,57 +287,47 @@ export async function linkDevice(
   dnsId: number,
   existing: DeviceRecord | null,
   provided: { username?: string; password?: string },
-): Promise<{ username: string; password: string } | null> {
+): Promise<{ username: string; password: string; playlist_name: string | null } | null> {
   const username = pickCredential(provided.username, existing?.username, mac);
   const password = pickCredential(provided.password, existing?.password, mac);
   if (!username || !password) return null;
 
+  await registerPending(mac);
+
   const rows = await findDevices(mac);
-  const sameList = rows.find((row) => row.dns_id === dnsId);
-  const pending = rows.find((row) => row.dns_id == null);
+  const sameList = rows.find(
+    (row) => row.listId != null && row.dns_id === dnsId && row.username === username,
+  );
 
-  if (sameList) {
+  if (sameList?.listId) {
     const { error } = await supabaseAdmin()
-      .from("app_users")
+      .from("lists")
       .update({ username, password })
-      .eq("id", sameList.id);
+      .eq("id", sameList.listId);
     if (error) throw error;
-    return { username, password };
+    return { username, password, playlist_name: sameList.playlistName ?? null };
   }
 
-  if (pending && rows.length === 1) {
-    const { error } = await supabaseAdmin()
-      .from("app_users")
-      .update({ dns_id: dnsId, username, password })
-      .eq("id", pending.id);
-    if (error) throw error;
-    return { username, password };
-  }
-
-  const row: AppUserInsert = {
+  const { error } = await supabaseAdmin().from("lists").insert({
     mac_address: mac,
     dns_id: dnsId,
     username,
     password,
-  };
-  const { error } = await supabaseAdmin().from("app_users").insert(row);
+  });
 
   if (error?.code === "23505") {
     const again = await findDevices(mac);
-    const match = again.find((item) => item.dns_id === dnsId);
-    if (!match) throw error;
+    const match = again.find((item) => item.dns_id === dnsId && item.username === username);
+    if (!match?.listId) throw error;
     const update = await supabaseAdmin()
-      .from("app_users")
-      .update({ username, password })
-      .eq("id", match.id);
+      .from("lists")
+      .update({ password })
+      .eq("id", match.listId);
     if (update.error) throw update.error;
-    return { username, password };
+    return { username, password, playlist_name: match.playlistName ?? null };
   }
   if (error) throw error;
-  if (pending) {
-    await supabaseAdmin().from("app_users").delete().eq("id", pending.id);
-  }
-  return { username, password };
+  return { username, password, playlist_name: null };
 }
 
 export function activeCredentials(device: DeviceRecord) {
@@ -173,5 +342,44 @@ export function activeCredentials(device: DeviceRecord) {
     dns_url: dns.dns_url,
     username,
     password,
+    playlist_name: (device.playlistName ?? "").trim() || null,
+    partner_code: (dns.partner_code ?? "").trim() || null,
   };
+}
+
+function sameAddress(left: string, right: string): boolean {
+  return left.trim().replace(/\/+$/, "").toLowerCase() === right.trim().replace(/\/+$/, "").toLowerCase();
+}
+
+/** Apaga uma lista deste MAC. O cadastro do aparelho permanece. */
+export async function deleteDeviceList(
+  mac: string,
+  target: { listId?: number; username?: string; dnsUrl?: string; m3uUrl?: string },
+): Promise<boolean> {
+  let id = target.listId ?? 0;
+  if (!id) {
+    const wantedUrl = (target.m3uUrl ?? "").trim();
+    const wantedUser = (target.username ?? "").trim();
+    const wantedDns = (target.dnsUrl ?? "").trim();
+    const matches = (await findDevices(mac)).filter((row) => {
+      if (row.listId == null) return false;
+      if (wantedUrl && (row.m3uUrl ?? "").trim() === wantedUrl) return true;
+      if (!wantedUrl && wantedUser && row.username === wantedUser) {
+        const dns = row.dns_servers?.dns_url ?? row.m3uUrl ?? "";
+        return !wantedDns || sameAddress(dns, wantedDns);
+      }
+      return false;
+    });
+    if (matches.length !== 1 || matches[0].listId == null) return false;
+    id = matches[0].listId;
+  }
+
+  const { data, error } = await supabaseAdmin()
+    .from("lists")
+    .delete()
+    .eq("id", id)
+    .eq("mac_address", mac)
+    .select("id");
+  if (error) throw error;
+  return (data ?? []).length > 0;
 }

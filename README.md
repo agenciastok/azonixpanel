@@ -7,6 +7,8 @@ O app de TV/mobile nunca fala direto com o Supabase: ele consome apenas o endpoi
 
 ## Configuração
 
+Produção: [https://slimplaypanel.vercel.app](https://slimplaypanel.vercel.app)
+
 ```bash
 npm install
 cp .env.example .env.local   # preencha os valores
@@ -15,6 +17,7 @@ npm run dev
 
 | Variável | Onde encontrar |
 | --- | --- |
+| `APP_URL` / `NEXT_PUBLIC_APP_URL` | URL pública do painel. Produção: `https://slimplaypanel.vercel.app` |
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase → Project Settings → Data API |
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabase → Project Settings → API Keys → `service_role` |
 | `ADMIN_PASSWORD` | Senha única de acesso ao painel, definida por você |

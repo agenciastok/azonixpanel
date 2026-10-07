@@ -64,7 +64,7 @@ export function DnsManager({ servers }: { servers: DnsServer[] }) {
 
   function remove(server: DnsServer) {
     const confirmed = window.confirm(
-      `Deletar a DNS "${server.title}"?\n\nTodos os dispositivos vinculados a ela também serão removidos.`,
+      `Deletar a DNS "${server.title}"?\n\nSe houver listas vinculadas, a exclusão será bloqueada.`,
     );
     if (!confirmed) return;
 

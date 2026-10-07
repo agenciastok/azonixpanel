@@ -23,7 +23,8 @@ export async function POST(request: Request) {
 
   try {
     const dns = await findDnsByCode(parsed.data.code);
-    if (!dns || !dns.status) {
+    const dnsExpiry = dns?.expires_at ? Date.parse(dns.expires_at) : NaN;
+    if (!dns || !dns.status || (!Number.isNaN(dnsExpiry) && Date.now() > dnsExpiry)) {
       return json({ success: false, message: ACCESS_DENIED }, 401);
     }
 
@@ -41,6 +42,8 @@ export async function POST(request: Request) {
       dns_url: dns.dns_url,
       username: linked.username,
       password: linked.password,
+      playlist_name: linked.playlist_name,
+      partner_code: (dns.partner_code ?? "").trim() || null,
     });
   } catch (error) {
     console.error("devices/activate failed");

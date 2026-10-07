@@ -9,11 +9,16 @@ export type DnsServer = {
 };
 
 export type AppUser = {
-  id: number;
+  list_id: number | null;
   dns_id: number | null;
   mac_address: string;
+  device_key: string | null;
   username: string;
   password: string;
+  playlist_name: string | null;
+  playlist_type: string | null;
+  m3u_url: string | null;
+  epg_url: string | null;
   parental_pin: string;
   expires_at: string | null;
   is_activated: boolean;
@@ -35,17 +40,77 @@ export type Database = {
         Update: Partial<Omit<DnsServer, "id" | "created_at">>;
         Relationships: [];
       };
-      app_users: {
-        Row: AppUser;
-        Insert: Omit<AppUser, "id" | "created_at" | "parental_pin" | "is_activated" | "expires_at"> & {
-          parental_pin?: string;
-          is_activated?: boolean;
-          expires_at?: string | null;
+      device_macs: {
+        Row: {
+          mac_address: string;
+          parental_pin: string;
+          expires_at: string | null;
+          is_activated: boolean;
+          created_at: string;
+          device_key: string | null;
         };
-        Update: Partial<Omit<AppUser, "id" | "created_at">>;
+        Insert: {
+          mac_address: string;
+          parental_pin?: string;
+          expires_at?: string | null;
+          is_activated?: boolean;
+          device_key?: string | null;
+        };
+        Update: {
+          mac_address?: string;
+          parental_pin?: string;
+          expires_at?: string | null;
+          is_activated?: boolean;
+          device_key?: string | null;
+        };
+        Relationships: [];
+      };
+      lists: {
+        Row: {
+          id: number;
+          mac_address: string;
+          dns_id: number | null;
+          username: string;
+          password: string;
+          playlist_name: string | null;
+          playlist_type: string | null;
+          m3u_url: string | null;
+          epg_url: string | null;
+          protect_pin: string | null;
+          created_at: string;
+        };
+        Insert: {
+          mac_address: string;
+          dns_id?: number | null;
+          username?: string;
+          password?: string;
+          playlist_name?: string | null;
+          playlist_type?: string | null;
+          m3u_url?: string | null;
+          epg_url?: string | null;
+          protect_pin?: string | null;
+        };
+        Update: {
+          mac_address?: string;
+          dns_id?: number | null;
+          username?: string;
+          password?: string;
+          playlist_name?: string | null;
+          playlist_type?: string | null;
+          m3u_url?: string | null;
+          epg_url?: string | null;
+          protect_pin?: string | null;
+        };
         Relationships: [
           {
-            foreignKeyName: "app_users_dns_id_fkey";
+            foreignKeyName: "lists_mac_address_fkey";
+            columns: ["mac_address"];
+            isOneToOne: false;
+            referencedRelation: "device_macs";
+            referencedColumns: ["mac_address"];
+          },
+          {
+            foreignKeyName: "lists_dns_id_fkey";
             columns: ["dns_id"];
             isOneToOne: false;
             referencedRelation: "dns_servers";

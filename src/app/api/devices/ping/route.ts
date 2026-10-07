@@ -1,4 +1,4 @@
-import { findDevice, registerPending, activeCredentials } from "@/lib/devices";
+import { findDevice, findDevices, registerPending, updateDeviceKey, activeCredentials, accessFields } from "@/lib/devices";
 import { json, options } from "@/lib/http";
 import { devicePingSchema } from "@/lib/validation";
 
@@ -22,22 +22,44 @@ export async function POST(request: Request) {
   }
 
   try {
+    const deviceKey = parsed.data.device_key;
     let device = await findDevice(parsed.data.mac);
     if (!device) {
-      await registerPending(parsed.data.mac);
+      await registerPending(parsed.data.mac, deviceKey);
       device = await findDevice(parsed.data.mac);
+    } else if (deviceKey && (device.deviceKey ?? "").trim() !== deviceKey) {
+      await updateDeviceKey(parsed.data.mac, deviceKey);
+      device = { ...device, deviceKey };
     }
 
     if (!device) {
       return json({ registered: false, message: "Não foi possível registrar o dispositivo" }, 500);
     }
 
-    const credentials = activeCredentials(device);
-    if (credentials) {
-      return json({ registered: true, active: true, ...credentials });
+    const access = accessFields(device);
+    const lists = (await findDevices(parsed.data.mac))
+      .filter((row) => row.listId != null)
+      .map((row) => ({
+        id: row.listId,
+        username: row.username,
+        password: row.password,
+        dns_url: row.dns_servers?.dns_url ?? "",
+        dns_id: row.dns_id,
+        playlist_name: (row.playlistName ?? "").trim() || null,
+        playlist_type: (row.playlistType ?? "").trim() || null,
+        m3u_url: (row.m3uUrl ?? "").trim() || null,
+        partner_code: (row.dns_servers?.partner_code ?? "").trim() || null,
+      }));
+    if (access.blocked) {
+      return json({ registered: true, active: false, ...access, lists });
     }
 
-    return json({ registered: true, active: false });
+    const credentials = activeCredentials(device);
+    if (credentials) {
+      return json({ registered: true, active: true, ...access, ...credentials, lists });
+    }
+
+    return json({ registered: true, active: false, ...access, lists });
   } catch (error) {
     console.error("devices/ping failed");
     console.error(error instanceof Error ? error.message : "unknown");
