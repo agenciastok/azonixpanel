@@ -20,7 +20,7 @@ export const env = {
     return required("SUPABASE_SERVICE_ROLE_KEY");
   },
   get adminEmail() {
-    return required("ADMIN_EMAIL").trim().toLowerCase();
+    return (process.env.ADMIN_EMAIL ?? "admin@slimplay.com").trim().toLowerCase();
   },
   get adminPassword() {
     return required("ADMIN_PASSWORD");
