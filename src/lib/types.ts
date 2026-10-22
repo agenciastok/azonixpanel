@@ -41,6 +41,7 @@ export type DnsServer = {
   expires_at: string | null;
   created_at: string;
   owner_id: number | null;
+  limit_reached: boolean;
   panel_users?: Pick<PanelUser, "id" | "name" | "email" | "status" | "expires_at"> | null;
 };
 
@@ -108,9 +109,10 @@ export type Database = {
       };
       dns_servers: {
         Row: DnsServer;
-        Insert: Omit<DnsServer, "id" | "partner_code" | "created_at" | "panel_users"> & {
+        Insert: Omit<DnsServer, "id" | "partner_code" | "created_at" | "panel_users" | "limit_reached"> & {
           partner_code?: string;
           owner_id?: number | null;
+          limit_reached?: boolean;
         };
         Update: Partial<Omit<DnsServer, "id" | "created_at" | "panel_users">>;
         Relationships: [

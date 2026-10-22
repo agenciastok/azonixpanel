@@ -6,7 +6,12 @@ import { requireAdmin } from "@/lib/auth";
 import { hashPassword } from "@/lib/password";
 import { supabaseAdmin } from "@/lib/supabase";
 import type { ActionResult } from "@/lib/types";
-import { firstIssue, resellerAccountSchema, resellerDnsSchema, resellerPlanSchema } from "@/lib/validation";
+import {
+  firstIssue,
+  resellerAccountSchema,
+  resellerAccountUpdateSchema,
+  resellerDnsSchema,
+} from "@/lib/validation";
 
 const DUPLICATE = "23505";
 
@@ -100,19 +105,48 @@ export async function addDnsToReseller(ownerId: number, input: unknown): Promise
   return { ok: true };
 }
 
-export async function setResellerPlan(id: number, input: unknown): Promise<ActionResult> {
+export async function updateResellerAccount(id: number, input: unknown): Promise<ActionResult> {
   await requireAdmin();
   if (!Number.isInteger(id) || id <= 0) return { ok: false, error: "Acesso inválido." };
 
-  const parsed = resellerPlanSchema.safeParse(input);
+  const parsed = resellerAccountUpdateSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: firstIssue(parsed.error) };
 
-  const { error } = await supabaseAdmin()
+  const data = parsed.data;
+  const supabase = supabaseAdmin();
+  const existing = await supabase
     .from("panel_users")
-    .update({ plan: parsed.data.plan })
+    .select("id")
+    .eq("id", id)
+    .eq("role", "reseller")
+    .maybeSingle();
+
+  if (existing.error) return { ok: false, error: `Não foi possível atualizar o acesso: ${existing.error.message}` };
+  if (!existing.data) return { ok: false, error: "Acesso não encontrado." };
+
+  const updated = await supabase
+    .from("panel_users")
+    .update({
+      name: data.name,
+      email: data.email,
+      phone: data.phone,
+      telegram: data.telegram,
+      plan: data.plan,
+      expires_at: data.expires_at,
+      ...(data.password ? { password_hash: hashPassword(data.password) } : {}),
+    })
     .eq("id", id)
     .eq("role", "reseller");
-  if (error) return { ok: false, error: `Não foi possível atualizar o plano: ${error.message}` };
+
+  if (updated.error) {
+    if (updated.error.code === DUPLICATE) {
+      return { ok: false, error: "Já existe um acesso com este e-mail." };
+    }
+    return { ok: false, error: `Não foi possível atualizar o acesso: ${updated.error.message}` };
+  }
+
+  const dns = await supabase.from("dns_servers").update({ expires_at: data.expires_at }).eq("owner_id", id);
+  if (dns.error) return { ok: false, error: `Acesso salvo, mas a DNS não atualizou o vencimento: ${dns.error.message}` };
 
   refreshAccounts();
   return { ok: true };

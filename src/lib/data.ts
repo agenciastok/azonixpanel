@@ -16,7 +16,7 @@ import type {
 } from "@/lib/types";
 
 const DNS_SELECT =
-  "id, title, dns_url, partner_code, status, expires_at, created_at, owner_id, panel_users(id, name, email, status, expires_at)";
+  "id, title, dns_url, partner_code, status, expires_at, created_at, owner_id, limit_reached, panel_users(id, name, email, status, expires_at)";
 
 function oneOwner(
   value: DnsServer["panel_users"] | NonNullable<DnsServer["panel_users"]>[] | null | undefined,

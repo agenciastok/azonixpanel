@@ -10,6 +10,7 @@ export type LinkedDns = {
   status: boolean;
   partner_code?: string | null;
   expires_at?: string | null;
+  limit_reached?: boolean;
   panel_users?: { status?: boolean | null; expires_at?: string | null } | null;
 };
 
@@ -286,7 +287,7 @@ export async function findDevice(mac: string): Promise<DeviceRecord | null> {
 export async function findDnsByCode(code: string): Promise<LinkedDns | null> {
   const { data, error } = await supabaseAdmin()
     .from("dns_servers")
-    .select("id, dns_url, status, partner_code, expires_at")
+    .select("id, dns_url, status, partner_code, expires_at, limit_reached")
     .eq("partner_code", code)
     .maybeSingle();
 

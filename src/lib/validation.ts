@@ -144,8 +144,25 @@ export const resellerAccountSchema = z.object({
   expires_at: optionalDate,
 });
 
-export const resellerPlanSchema = z.object({
+export const resellerAccountUpdateSchema = z.object({
+  name: z.string().trim().min(2, "Nome precisa ter ao menos 2 caracteres").max(120),
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .email("Informe um e-mail válido")
+    .max(180),
+  password: z
+    .string()
+    .optional()
+    .transform((value) => (value ?? "").trim())
+    .refine((value) => value === "" || value.length >= 8, "Senha precisa ter ao menos 8 caracteres")
+    .refine((value) => value.length <= 120, "Senha pode ter no máximo 120 caracteres")
+    .transform((value) => (value === "" ? undefined : value)),
+  phone: optionalText,
+  telegram: optionalText,
   plan: z.enum(PANEL_PLAN_VALUES, { error: "Selecione um plano." }),
+  expires_at: optionalDate,
 });
 
 export const appUserSchema = z

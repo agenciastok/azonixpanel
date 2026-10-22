@@ -1,21 +1,21 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Plus, Trash2, UserPlus } from "lucide-react";
+import { Pencil, Plus, Trash2, UserPlus } from "lucide-react";
 
 import {
   addDnsToReseller,
   createResellerAccount,
   deleteResellerAccount,
-  setResellerPlan,
   setResellerStatus,
+  updateResellerAccount,
 } from "@/app/actions/accounts";
 import { Field, FormError, GhostButton, Input, PrimaryButton, Select } from "@/components/ui/form";
 import { IconButton } from "@/components/ui/icon-button";
 import { Modal } from "@/components/ui/modal";
 import { PageHeader } from "@/components/ui/page-header";
-import { formatDate, isTimestampActive } from "@/lib/access";
-import { PANEL_PLANS, formatPlanUsage, planLimit } from "@/lib/plans";
+import { formatDate, isTimestampActive, toDateInput } from "@/lib/access";
+import { PANEL_PLANS, formatPlanUsage, planLabel, planLimit } from "@/lib/plans";
 import type { PanelPlan, PanelUser } from "@/lib/types";
 
 type DnsForm = { title: string; dns_url: string };
@@ -46,12 +46,29 @@ const EMPTY: FormState = {
 
 export function AccountsManager({ accounts }: { accounts: PanelUser[] }) {
   const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<PanelUser | null>(null);
   const [dnsTarget, setDnsTarget] = useState<PanelUser | null>(null);
   const [form, setForm] = useState<FormState>(EMPTY);
+  const [editForm, setEditForm] = useState<Omit<FormState, "dns">>(EMPTY);
   const [extraDns, setExtraDns] = useState<DnsForm>(EMPTY_DNS);
   const [error, setError] = useState<string | null>(null);
+  const [editError, setEditError] = useState<string | null>(null);
   const [dnsError, setDnsError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+
+  function openEdit(account: PanelUser) {
+    setEditing(account);
+    setEditForm({
+      name: account.name,
+      email: account.email,
+      password: "",
+      phone: account.phone ?? "",
+      telegram: account.telegram ?? "",
+      plan: account.plan,
+      expires_at: toDateInput(account.expires_at),
+    });
+    setEditError(null);
+  }
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -67,6 +84,17 @@ export function AccountsManager({ accounts }: { accounts: PanelUser[] }) {
     });
   }
 
+  function submitEdit(event: React.FormEvent) {
+    event.preventDefault();
+    if (!editing) return;
+    setEditError(null);
+    startTransition(async () => {
+      const result = await updateResellerAccount(editing.id, editForm);
+      if (result.ok) setEditing(null);
+      else setEditError(result.error);
+    });
+  }
+
   function submitExtraDns(event: React.FormEvent) {
     event.preventDefault();
     if (!dnsTarget) return;
@@ -79,14 +107,6 @@ export function AccountsManager({ accounts }: { accounts: PanelUser[] }) {
       } else {
         setDnsError(result.error);
       }
-    });
-  }
-
-  function changePlan(account: PanelUser, plan: PanelPlan) {
-    if (plan === account.plan) return;
-    startTransition(async () => {
-      const result = await setResellerPlan(account.id, { plan });
-      if (!result.ok) window.alert(result.error);
     });
   }
 
@@ -120,7 +140,7 @@ export function AccountsManager({ accounts }: { accounts: PanelUser[] }) {
     <>
       <PageHeader
         title="Acessos do painel"
-        subtitle="Somente o admin cria e exclui logins. Um acesso pode ter várias DNS."
+        subtitle="Somente o admin cria, edita e exclui logins. Um acesso pode ter várias DNS."
         action={
           <PrimaryButton
             type="button"
@@ -162,6 +182,9 @@ export function AccountsManager({ accounts }: { accounts: PanelUser[] }) {
               accounts.map((account) => {
                 const active = account.status && isTimestampActive(account.expires_at);
                 const servers = account.dns_servers ?? [];
+                const atLimit =
+                  planLimit(account.plan) != null &&
+                  (account.active_devices ?? 0) >= (planLimit(account.plan) ?? 0);
                 return (
                   <tr key={account.id} className="hover:bg-panel-raised/60">
                     <td className="px-5 py-4 font-medium text-white">{account.name}</td>
@@ -183,30 +206,10 @@ export function AccountsManager({ accounts }: { accounts: PanelUser[] }) {
                       )}
                     </td>
                     <td className="px-5 py-4">
-                      <div className="space-y-1">
-                        <Select
-                          value={account.plan}
-                          disabled={pending}
-                          onChange={(e) => changePlan(account, e.target.value as PanelPlan)}
-                          aria-label={`Plano de ${account.name}`}
-                        >
-                          {PANEL_PLANS.map((item) => (
-                            <option key={item.value} value={item.value}>
-                              {item.label}
-                            </option>
-                          ))}
-                        </Select>
-                        <p
-                          className={`text-xs ${
-                            planLimit(account.plan) != null &&
-                            (account.active_devices ?? 0) >= (planLimit(account.plan) ?? 0)
-                              ? "text-accent"
-                              : "text-zinc-500"
-                          }`}
-                        >
-                          {formatPlanUsage(account.plan, account.active_devices ?? 0)}
-                        </p>
-                      </div>
+                      <p className="text-zinc-200">{planLabel(account.plan)}</p>
+                      <p className={`text-xs ${atLimit ? "text-accent" : "text-zinc-500"}`}>
+                        {formatPlanUsage(account.plan, account.active_devices ?? 0)}
+                      </p>
                     </td>
                     <td className="px-5 py-4 text-zinc-400">{account.phone ?? "—"}</td>
                     <td className="px-5 py-4 text-zinc-300">{formatDate(account.expires_at)}</td>
@@ -241,6 +244,9 @@ export function AccountsManager({ accounts }: { accounts: PanelUser[] }) {
                         >
                           {account.status ? "Desativar" : "Ativar"}
                         </button>
+                        <IconButton label="Editar acesso" onClick={() => openEdit(account)} disabled={pending}>
+                          <Pencil className="size-4" />
+                        </IconButton>
                         <IconButton label="Excluir acesso" danger onClick={() => remove(account)} disabled={pending}>
                           <Trash2 className="size-4" />
                         </IconButton>
@@ -261,39 +267,7 @@ export function AccountsManager({ accounts }: { accounts: PanelUser[] }) {
         description="Cadastre uma ou várias DNS. O código de parceria é gerado automaticamente. Esse usuário só poderá editar as DNS dele."
       >
         <form onSubmit={submit} className="space-y-4">
-          <Field label="Nome">
-            <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
-          </Field>
-          <Field label="E-mail (usuário de login)">
-            <Input
-              type="email"
-              value={form.email}
-              onChange={(e) => setForm({ ...form, email: e.target.value })}
-              required
-            />
-          </Field>
-          <Field label="Senha" hint="Mínimo de 8 caracteres.">
-            <Input
-              type="password"
-              value={form.password}
-              onChange={(e) => setForm({ ...form, password: e.target.value })}
-              required
-              minLength={8}
-            />
-          </Field>
-          <div className="grid grid-cols-2 gap-4">
-            <Field label="Telefone">
-              <Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
-            </Field>
-            <Field label="Telegram">
-              <Input
-                value={form.telegram}
-                onChange={(e) => setForm({ ...form, telegram: e.target.value })}
-                placeholder="@usuario"
-              />
-            </Field>
-          </div>
-
+          <AccountFields form={form} setForm={setForm} passwordRequired />
           <div className="space-y-3 rounded-lg border border-edge bg-surface/60 p-3">
             <p className="text-sm font-medium text-zinc-300">DNS deste acesso</p>
             {form.dns.map((item, index) => (
@@ -351,23 +325,6 @@ export function AccountsManager({ accounts }: { accounts: PanelUser[] }) {
               Adicionar outra DNS
             </GhostButton>
           </div>
-
-          <Field label="Plano" hint="Limite de aparelhos distintos que podem entrar com os códigos deste acesso.">
-            <Select value={form.plan} onChange={(e) => setForm({ ...form, plan: e.target.value as PanelPlan })} required>
-              {PANEL_PLANS.map((item) => (
-                <option key={item.value} value={item.value}>
-                  {item.label}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Vencimento" hint="Expira o acesso e deixa as DNS inativas.">
-            <Input
-              type="date"
-              value={form.expires_at}
-              onChange={(e) => setForm({ ...form, expires_at: e.target.value })}
-            />
-          </Field>
           <FormError message={error} />
           <div className="flex justify-end gap-2 pt-1">
             <GhostButton type="button" onClick={() => setOpen(false)} disabled={pending}>
@@ -375,6 +332,26 @@ export function AccountsManager({ accounts }: { accounts: PanelUser[] }) {
             </GhostButton>
             <PrimaryButton type="submit" disabled={pending}>
               {pending ? "Salvando..." : "Criar acesso"}
+            </PrimaryButton>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        open={editing != null}
+        onClose={() => setEditing(null)}
+        title={editing ? `Editar ${editing.name}` : "Editar acesso"}
+        description="Deixe a senha em branco para manter a atual. O plano vale para todos os códigos deste acesso."
+      >
+        <form onSubmit={submitEdit} className="space-y-4">
+          <AccountFields form={editForm} setForm={setEditForm} passwordRequired={false} />
+          <FormError message={editError} />
+          <div className="flex justify-end gap-2 pt-1">
+            <GhostButton type="button" onClick={() => setEditing(null)} disabled={pending}>
+              Cancelar
+            </GhostButton>
+            <PrimaryButton type="submit" disabled={pending}>
+              {pending ? "Salvando..." : "Salvar alterações"}
             </PrimaryButton>
           </div>
         </form>
@@ -413,6 +390,70 @@ export function AccountsManager({ accounts }: { accounts: PanelUser[] }) {
           </div>
         </form>
       </Modal>
+    </>
+  );
+}
+
+function AccountFields<T extends Omit<FormState, "dns">>({
+  form,
+  setForm,
+  passwordRequired,
+}: {
+  form: T;
+  setForm: (next: T) => void;
+  passwordRequired: boolean;
+}) {
+  return (
+    <>
+      <Field label="Nome">
+        <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
+      </Field>
+      <Field label="E-mail (usuário de login)">
+        <Input
+          type="email"
+          value={form.email}
+          onChange={(e) => setForm({ ...form, email: e.target.value })}
+          required
+        />
+      </Field>
+      <Field label="Senha" hint={passwordRequired ? "Mínimo de 8 caracteres." : "Deixe em branco para manter a senha atual."}>
+        <Input
+          type="password"
+          value={form.password}
+          onChange={(e) => setForm({ ...form, password: e.target.value })}
+          required={passwordRequired}
+          minLength={passwordRequired ? 8 : undefined}
+          autoComplete="new-password"
+        />
+      </Field>
+      <div className="grid grid-cols-2 gap-4">
+        <Field label="Telefone">
+          <Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+        </Field>
+        <Field label="Telegram">
+          <Input
+            value={form.telegram}
+            onChange={(e) => setForm({ ...form, telegram: e.target.value })}
+            placeholder="@usuario"
+          />
+        </Field>
+      </div>
+      <Field label="Plano" hint="Limite de aparelhos distintos que podem entrar com os códigos deste acesso.">
+        <Select value={form.plan} onChange={(e) => setForm({ ...form, plan: e.target.value as PanelPlan })} required>
+          {PANEL_PLANS.map((item) => (
+            <option key={item.value} value={item.value}>
+              {item.label}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <Field label="Vencimento" hint="Expira o acesso e deixa as DNS inativas.">
+        <Input
+          type="date"
+          value={form.expires_at}
+          onChange={(e) => setForm({ ...form, expires_at: e.target.value })}
+        />
+      </Field>
     </>
   );
 }

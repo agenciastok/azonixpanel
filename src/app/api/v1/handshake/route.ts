@@ -35,7 +35,7 @@ export async function POST(request: Request) {
 
   const { data: dns, error: dnsError } = await supabase
     .from("dns_servers")
-    .select("id, dns_url, status, expires_at, panel_users(status, expires_at)")
+    .select("id, dns_url, status, expires_at, limit_reached, panel_users(status, expires_at)")
     .eq("partner_code", code)
     .maybeSingle();
 
@@ -83,7 +83,7 @@ export async function POST(request: Request) {
       const allowed = await partnerCodeCanAcceptDevice(code, mac);
       if (!allowed) {
         return NextResponse.json(
-          { status: "error", message: PLAN_LIMIT_MESSAGE, limit_reached: true },
+          { status: "error", message: PLAN_LIMIT_MESSAGE, limit_reached: true, dns_id: dns.id },
           { status: 403, headers: { "cache-control": "no-store" } },
         );
       }
@@ -98,6 +98,7 @@ export async function POST(request: Request) {
       status: "success",
       dns_id: dns.id,
       dns_url: dns.dns_url,
+      limit_reached: Boolean(dns.limit_reached),
       // Dispositivo ainda não liberado pelo revendedor: o app recebe a DNS,
       // mas sem credenciais, e deve exibir a tela de ativação.
       registered: Boolean(list.data),

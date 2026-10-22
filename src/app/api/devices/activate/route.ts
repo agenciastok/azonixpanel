@@ -43,6 +43,8 @@ export async function POST(request: Request) {
       return json({ success: false, message: ACCESS_DENIED }, 401);
     }
 
+    const updated = await findDnsByCode(parsed.data.code);
+
     return json({
       success: true,
       dns_url: dns.dns_url,
@@ -50,6 +52,7 @@ export async function POST(request: Request) {
       password: linked.password,
       playlist_name: linked.playlist_name,
       partner_code: (dns.partner_code ?? "").trim() || null,
+      limit_reached: Boolean(updated?.limit_reached ?? dns.limit_reached),
     });
   } catch (error) {
     console.error("devices/activate failed");
