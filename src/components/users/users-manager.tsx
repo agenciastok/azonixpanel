@@ -54,9 +54,11 @@ function listKind(user: AppUserWithDns) {
 export function UsersManager({
   users,
   servers,
+  canManage,
 }: {
   users: AppUserWithDns[];
   servers: DnsServer[];
+  canManage: boolean;
 }) {
   const [editing, setEditing] = useState<AppUserWithDns | null>(null);
   const [open, setOpen] = useState(false);
@@ -156,12 +158,14 @@ export function UsersManager({
     <>
       <PageHeader
         title="Gerenciamento de Usuários"
-        subtitle={`${users.length} ${users.length === 1 ? "lista" : "listas"} · ${deviceCount} ${deviceCount === 1 ? "dispositivo" : "dispositivos"}`}
+        subtitle={`Últimos ${users.length} registros · ${deviceCount} ${deviceCount === 1 ? "dispositivo" : "dispositivos"} nesta página`}
         action={
-          <PrimaryButton type="button" onClick={openCreate}>
-            <Plus className="size-4" />
-            Adicionar lista
-          </PrimaryButton>
+          canManage ? (
+            <PrimaryButton type="button" onClick={openCreate}>
+              <Plus className="size-4" />
+              Adicionar lista
+            </PrimaryButton>
+          ) : undefined
         }
       />
 
@@ -218,13 +222,13 @@ export function UsersManager({
               <th className="px-5 py-3.5 font-medium">PIN</th>
               <th className="px-5 py-3.5 font-medium">Vencimento</th>
               <th className="px-5 py-3.5 font-medium">Acesso</th>
-              <th className="px-5 py-3.5 text-right font-medium">Ações</th>
+              {canManage ? <th className="px-5 py-3.5 text-right font-medium">Ações</th> : null}
             </tr>
           </thead>
           <tbody className="divide-y divide-edge">
             {filteredUsers.length === 0 ? (
               <tr>
-                <td colSpan={12} className="px-5 py-14 text-center">
+                <td colSpan={canManage ? 12 : 11} className="px-5 py-14 text-center">
                   <MonitorSmartphone className="mx-auto mb-3 size-8 text-zinc-700" />
                   <p className="text-zinc-400">
                     {dnsFilter
@@ -285,17 +289,21 @@ export function UsersManager({
                   </td>
                   <td className="px-5 py-4">
                     <div className="flex justify-end gap-1">
-                      <IconButton label="Editar" onClick={() => openEdit(user)} disabled={pending}>
-                        <Pencil className="size-4" />
-                      </IconButton>
-                      <IconButton
-                        label="Deletar"
-                        danger
-                        onClick={() => remove(user)}
-                        disabled={pending}
-                      >
-                        <Trash2 className="size-4" />
-                      </IconButton>
+                      {canManage ? (
+                        <>
+                          <IconButton label="Editar" onClick={() => openEdit(user)} disabled={pending}>
+                            <Pencil className="size-4" />
+                          </IconButton>
+                          <IconButton
+                            label="Deletar"
+                            danger
+                            onClick={() => remove(user)}
+                            disabled={pending}
+                          >
+                            <Trash2 className="size-4" />
+                          </IconButton>
+                        </>
+                      ) : null}
                     </div>
                   </td>
                 </tr>

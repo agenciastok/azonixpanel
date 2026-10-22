@@ -10,6 +10,7 @@ export type LinkedDns = {
   status: boolean;
   partner_code?: string | null;
   expires_at?: string | null;
+  panel_users?: { status?: boolean | null; expires_at?: string | null } | null;
 };
 
 export type DeviceRecord = {
@@ -60,6 +61,10 @@ export function describeDeviceAccess(device: DeviceRecord, now = Date.now()): Ac
   const dns = device.dns_servers;
   if (device.dns_id != null) {
     if (!dns || dns.status === false || isExpired(dns.expires_at, now)) {
+      return { blocked: true, access: "expired", days_remaining: null, valid_until: null };
+    }
+    const owner = Array.isArray(dns.panel_users) ? dns.panel_users[0] : dns.panel_users;
+    if (owner?.status === false || isExpired(owner?.expires_at, now)) {
       return { blocked: true, access: "expired", days_remaining: null, valid_until: null };
     }
     if ((dns.partner_code ?? "").trim()) {
@@ -142,7 +147,38 @@ type ListQueryRow = {
 };
 
 function oneDns(value: LinkedDns | LinkedDns[] | null): LinkedDns | null {
-  return Array.isArray(value) ? (value[0] ?? null) : (value ?? null);
+  const dns = Array.isArray(value) ? (value[0] ?? null) : (value ?? null);
+  if (!dns) return null;
+  const owner = Array.isArray(dns.panel_users) ? (dns.panel_users[0] ?? null) : (dns.panel_users ?? null);
+  return { ...dns, panel_users: owner };
+}
+
+/** Host da URL da lista ou da DNS, sem porta, caminho ou usuário. */
+export function hostOf(value: string | null | undefined): string {
+  const raw = (value ?? "").trim();
+  if (!raw) return "";
+  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : `http://${raw}`;
+  try {
+    return new URL(withScheme).hostname.replace(/\.$/, "").toLowerCase();
+  } catch {
+    return "";
+  }
+}
+
+/** DNS parceiras indexadas pelo host, para listas M3U e Xtream sem dns_id. */
+export async function dnsServersByHost(): Promise<Map<string, LinkedDns>> {
+  const { data, error } = await supabaseAdmin()
+    .from("dns_servers")
+    .select("id, dns_url, status, partner_code, expires_at");
+  if (error) throw error;
+  const index = new Map<string, LinkedDns>();
+  for (const row of (data ?? []) as LinkedDns[]) {
+    const host = hostOf(row.dns_url);
+    if (!host) continue;
+    const current = index.get(host);
+    if (!current || (row.status && !current.status)) index.set(host, row);
+  }
+  return index;
 }
 
 /** Primeira abertura: grava o MAC e a chave de 6 dígitos. O teste conta a partir deste created_at. */
@@ -195,7 +231,7 @@ export async function findDevices(mac: string): Promise<DeviceRecord[]> {
 
   const lists = await supabase
     .from("lists")
-    .select("id, dns_id, username, password, playlist_name, playlist_type, m3u_url, dns_servers(id, dns_url, status, partner_code, expires_at)")
+    .select("id, dns_id, username, password, playlist_name, playlist_type, m3u_url, dns_servers(id, dns_url, status, partner_code, expires_at, panel_users(status, expires_at))")
     .eq("mac_address", mac)
     .order("id", { ascending: true });
   if (lists.error) throw lists.error;

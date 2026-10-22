@@ -1,16 +1,46 @@
 import "server-only";
 
+import { isDnsEffectivelyActive } from "@/lib/access";
+import { isAdmin } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
-import type { AppUserWithDns, DnsServer } from "@/lib/types";
+import type { AppUserWithDns, DashboardStats, DnsServer, DnsSummary, PanelUser, SessionUser } from "@/lib/types";
 
-export async function listDnsServers(): Promise<DnsServer[]> {
-  const { data, error } = await supabaseAdmin()
-    .from("dns_servers")
-    .select("*")
-    .order("id", { ascending: true });
+const DNS_SELECT =
+  "id, title, dns_url, partner_code, status, expires_at, created_at, owner_id, panel_users(id, name, email, status, expires_at)";
 
+function oneOwner(
+  value: DnsServer["panel_users"] | NonNullable<DnsServer["panel_users"]>[] | null | undefined,
+): DnsServer["panel_users"] {
+  return Array.isArray(value) ? (value[0] ?? null) : (value ?? null);
+}
+
+function normalizeDns(row: DnsServer): DnsServer {
+  return { ...row, panel_users: oneOwner(row.panel_users) };
+}
+
+export async function listDnsServers(session: SessionUser): Promise<DnsServer[]> {
+  let query = supabaseAdmin().from("dns_servers").select(DNS_SELECT).order("id", { ascending: true });
+  if (!isAdmin(session)) query = query.eq("owner_id", session.id);
+
+  const { data, error } = await query;
   if (error) throw new Error(`Falha ao carregar DNS: ${error.message}`);
-  return data ?? [];
+  return ((data ?? []) as DnsServer[]).map(normalizeDns);
+}
+
+export async function getOwnedDnsIds(session: SessionUser): Promise<number[] | null> {
+  if (isAdmin(session)) return null;
+  const servers = await listDnsServers(session);
+  return servers.map((server) => server.id);
+}
+
+export async function listPanelUsers(): Promise<PanelUser[]> {
+  const { data, error } = await supabaseAdmin()
+    .from("panel_users")
+    .select("id, name, email, phone, telegram, role, status, expires_at, created_at")
+    .eq("role", "reseller")
+    .order("created_at", { ascending: false });
+  if (error) throw new Error(`Falha ao carregar acessos: ${error.message}`);
+  return (data ?? []) as PanelUser[];
 }
 
 type DeviceRow = {
@@ -60,38 +90,116 @@ function toUserRow(account: DeviceRow, list: ListRow | null): AppUserWithDns {
   };
 }
 
-export async function listAppUsers(): Promise<AppUserWithDns[]> {
+export async function listAppUsers(session: SessionUser, limit = 20): Promise<AppUserWithDns[]> {
   const supabase = supabaseAdmin();
+  const ownedIds = await getOwnedDnsIds(session);
+
   const accounts = await supabase
     .from("device_macs")
     .select("mac_address, parental_pin, device_key, expires_at, is_activated, created_at")
-    .order("created_at", { ascending: true });
+    .order("created_at", { ascending: false });
   if (accounts.error) throw new Error(`Falha ao carregar usuários: ${accounts.error.message}`);
 
-  const lists = await supabase
+  let listsQuery = supabase
     .from("lists")
     .select(
       "id, mac_address, dns_id, username, password, playlist_name, playlist_type, m3u_url, epg_url, created_at, dns_servers(id, title, partner_code, status, expires_at)",
     )
-    .order("id", { ascending: true });
+    .order("created_at", { ascending: false });
+  if (ownedIds) {
+    if (ownedIds.length === 0) return [];
+    listsQuery = listsQuery.in("dns_id", ownedIds);
+  }
+
+  const lists = await listsQuery;
   if (lists.error) throw new Error(`Falha ao carregar listas: ${lists.error.message}`);
 
-  const byMac = new Map<string, ListRow[]>();
-  for (const list of (lists.data ?? []) as ListRow[]) {
-    const bucket = byMac.get(list.mac_address) ?? [];
-    bucket.push(list);
-    byMac.set(list.mac_address, bucket);
-  }
-
+  const byMac = new Map((accounts.data ?? []).map((row) => [row.mac_address, row as DeviceRow]));
   const rows: AppUserWithDns[] = [];
-  for (const account of (accounts.data ?? []) as DeviceRow[]) {
-    const owned = byMac.get(account.mac_address) ?? [];
-    if (owned.length === 0) {
-      rows.push(toUserRow(account, null));
-      continue;
-    }
-    for (const list of owned) rows.push(toUserRow(account, list));
+
+  for (const list of (lists.data ?? []) as ListRow[]) {
+    const account = byMac.get(list.mac_address);
+    if (!account) continue;
+    rows.push(toUserRow(account, list));
   }
 
-  return rows;
+  if (isAdmin(session)) {
+    const listed = new Set(rows.map((row) => row.mac_address));
+    for (const account of (accounts.data ?? []) as DeviceRow[]) {
+      if (listed.has(account.mac_address)) continue;
+      rows.push(toUserRow(account, null));
+    }
+  }
+
+  rows.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+  return rows.slice(0, limit);
+}
+
+export async function getDashboardStats(session: SessionUser): Promise<DashboardStats> {
+  const supabase = supabaseAdmin();
+  const servers = await listDnsServers(session);
+  const ownedIds = isAdmin(session) ? null : servers.map((server) => server.id);
+
+  let listsQuery = supabase.from("lists").select("id, dns_id, mac_address");
+  if (ownedIds) {
+    listsQuery = ownedIds.length === 0 ? listsQuery.eq("dns_id", -1) : listsQuery.in("dns_id", ownedIds);
+  }
+  const lists = await listsQuery;
+  if (lists.error) throw new Error(`Falha ao carregar resumo: ${lists.error.message}`);
+
+  const listRows = lists.data ?? [];
+  const listsByDns = new Map<number, { lists: number; macs: Set<string> }>();
+  for (const row of listRows) {
+    if (row.dns_id == null) continue;
+    const bucket = listsByDns.get(row.dns_id) ?? { lists: 0, macs: new Set<string>() };
+    bucket.lists += 1;
+    bucket.macs.add(row.mac_address);
+    listsByDns.set(row.dns_id, bucket);
+  }
+
+  const dns: DnsSummary[] = servers.map((server) => {
+    const bucket = listsByDns.get(server.id);
+    return {
+      id: server.id,
+      title: server.title,
+      partner_code: server.partner_code,
+      status: server.status,
+      effectiveActive: isDnsEffectivelyActive(server),
+      expires_at: server.expires_at,
+      ownerName: server.panel_users?.name ?? null,
+      lists: bucket?.lists ?? 0,
+      devices: bucket?.macs.size ?? 0,
+    };
+  });
+
+  dns.sort((a, b) => b.devices - a.devices || a.title.localeCompare(b.title, "pt-BR"));
+
+  let devices = 0;
+  if (isAdmin(session)) {
+    const macs = await supabase.from("device_macs").select("mac_address", { count: "exact", head: true });
+    if (macs.error) throw new Error(`Falha ao contar dispositivos: ${macs.error.message}`);
+    devices = macs.count ?? 0;
+  } else {
+    devices = new Set(listRows.map((row) => row.mac_address)).size;
+  }
+
+  let resellers = 0;
+  if (isAdmin(session)) {
+    const accounts = await supabase.from("panel_users").select("id", { count: "exact", head: true }).eq("role", "reseller");
+    if (accounts.error) throw new Error(`Falha ao contar acessos: ${accounts.error.message}`);
+    resellers = accounts.count ?? 0;
+  }
+
+  const recent = await listAppUsers(session, 20);
+
+  return {
+    devices,
+    lists: listRows.length,
+    dnsTotal: servers.length,
+    dnsActive: dns.filter((item) => item.effectiveActive).length,
+    resellers,
+    topDns: dns[0] ?? null,
+    dns,
+    recent,
+  };
 }

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { isDnsEffectivelyActive } from "@/lib/access";
 import { supabaseAdmin } from "@/lib/supabase";
 import { firstIssue, handshakeSchema } from "@/lib/validation";
 
@@ -33,7 +34,7 @@ export async function POST(request: Request) {
 
   const { data: dns, error: dnsError } = await supabase
     .from("dns_servers")
-    .select("id, dns_url, status")
+    .select("id, dns_url, status, expires_at, panel_users(status, expires_at)")
     .eq("partner_code", code)
     .maybeSingle();
 
@@ -46,7 +47,8 @@ export async function POST(request: Request) {
     return error("Código de parceria inválido.", 404);
   }
 
-  if (!dns.status) {
+  const owner = Array.isArray(dns.panel_users) ? (dns.panel_users[0] ?? null) : (dns.panel_users ?? null);
+  if (!isDnsEffectivelyActive({ ...dns, panel_users: owner })) {
     return error("Esta DNS está inativa. Procure o seu revendedor.", 400);
   }
 

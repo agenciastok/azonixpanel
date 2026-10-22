@@ -8,14 +8,28 @@ import { Field, FormError, GhostButton, Input, PrimaryButton } from "@/component
 import { IconButton } from "@/components/ui/icon-button";
 import { Modal } from "@/components/ui/modal";
 import { PageHeader } from "@/components/ui/page-header";
-import { formatDate, isDnsSubscriptionValid, toDateInput } from "@/lib/access";
-import type { DnsServer } from "@/lib/types";
+import { formatDate, isDnsEffectivelyActive, toDateInput } from "@/lib/access";
+import type { DnsServer, PanelUser } from "@/lib/types";
 
-type FormState = { title: string; dns_url: string; status: boolean; expires_at: string };
+type FormState = {
+  title: string;
+  dns_url: string;
+  status: boolean;
+  expires_at: string;
+  owner_id: string;
+};
 
-const EMPTY: FormState = { title: "", dns_url: "", status: true, expires_at: "" };
+const EMPTY: FormState = { title: "", dns_url: "", status: true, expires_at: "", owner_id: "" };
 
-export function DnsManager({ servers }: { servers: DnsServer[] }) {
+export function DnsManager({
+  servers,
+  owners,
+  canManage,
+}: {
+  servers: DnsServer[];
+  owners: PanelUser[];
+  canManage: boolean;
+}) {
   const [editing, setEditing] = useState<DnsServer | null>(null);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<FormState>(EMPTY);
@@ -36,6 +50,7 @@ export function DnsManager({ servers }: { servers: DnsServer[] }) {
       dns_url: server.dns_url,
       status: server.status,
       expires_at: toDateInput(server.expires_at),
+      owner_id: server.owner_id == null ? "" : String(server.owner_id),
     });
     setError(null);
     setOpen(true);
@@ -80,12 +95,20 @@ export function DnsManager({ servers }: { servers: DnsServer[] }) {
         title="Gerenciamento de DNS"
         subtitle={`${servers.length} ${servers.length === 1 ? "servidor cadastrado" : "servidores cadastrados"}`}
         action={
-          <PrimaryButton type="button" onClick={openCreate}>
-            <Plus className="size-4" />
-            Nova DNS
-          </PrimaryButton>
+          canManage ? (
+            <PrimaryButton type="button" onClick={openCreate}>
+              <Plus className="size-4" />
+              Nova DNS
+            </PrimaryButton>
+          ) : undefined
         }
       />
+
+      {canManage ? null : (
+        <p className="mb-6 rounded-lg border border-edge bg-panel-raised px-4 py-3 text-sm text-zinc-300">
+          Você pode editar título e endereço das suas DNS. Para adicionar, excluir ou renovar, fale com o suporte.
+        </p>
+      )}
 
       <div className="overflow-hidden rounded-xl border border-edge bg-panel">
         <table className="w-full text-left text-sm">
@@ -95,6 +118,7 @@ export function DnsManager({ servers }: { servers: DnsServer[] }) {
               <th className="px-5 py-3.5 font-medium">Título</th>
               <th className="px-5 py-3.5 font-medium">Endereço DNS</th>
               <th className="px-5 py-3.5 font-medium">Código de Parceria</th>
+              {canManage ? <th className="px-5 py-3.5 font-medium">Dono</th> : null}
               <th className="px-5 py-3.5 font-medium">Status</th>
               <th className="px-5 py-3.5 font-medium">Vencimento</th>
               <th className="px-5 py-3.5 text-right font-medium">Ações</th>
@@ -103,7 +127,7 @@ export function DnsManager({ servers }: { servers: DnsServer[] }) {
           <tbody className="divide-y divide-edge">
             {servers.length === 0 ? (
               <tr>
-                <td colSpan={7} className="px-5 py-14 text-center">
+                <td colSpan={canManage ? 8 : 7} className="px-5 py-14 text-center">
                   <Server className="mx-auto mb-3 size-8 text-zinc-700" />
                   <p className="text-zinc-400">Nenhuma DNS cadastrada ainda.</p>
                   <p className="mt-1 text-xs text-zinc-600">
@@ -120,37 +144,44 @@ export function DnsManager({ servers }: { servers: DnsServer[] }) {
                   <td className="px-5 py-4">
                     <PartnerCode code={server.partner_code} />
                   </td>
+                  {canManage ? (
+                    <td className="px-5 py-4 text-zinc-400">{server.panel_users?.name ?? "Admin"}</td>
+                  ) : null}
                   <td className="px-5 py-4">
-                    <StatusBadge active={server.status} />
+                    <StatusBadge active={isDnsEffectivelyActive(server)} />
                   </td>
                   <td className="px-5 py-4 text-sm text-zinc-300">
-                    <span className={server.expires_at && !isDnsSubscriptionValid(server) ? "text-accent" : ""}>
+                    <span className={server.expires_at && !isDnsEffectivelyActive(server) ? "text-accent" : ""}>
                       {formatDate(server.expires_at)}
                     </span>
                   </td>
                   <td className="px-5 py-4">
                     <div className="flex justify-end gap-1">
-                      <button
-                        type="button"
-                        onClick={() => renew(server)}
-                        disabled={pending}
-                        title="Renovar +30 dias"
-                        className="inline-flex items-center gap-1.5 rounded-md border border-edge px-2.5 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:border-accent hover:bg-accent/10 hover:text-white disabled:opacity-40"
-                      >
-                        <RefreshCw className="size-3.5" />
-                        Renovar
-                      </button>
+                      {canManage ? (
+                        <button
+                          type="button"
+                          onClick={() => renew(server)}
+                          disabled={pending}
+                          title="Renovar +30 dias"
+                          className="inline-flex items-center gap-1.5 rounded-md border border-edge px-2.5 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:border-accent hover:bg-accent/10 hover:text-white disabled:opacity-40"
+                        >
+                          <RefreshCw className="size-3.5" />
+                          Renovar
+                        </button>
+                      ) : null}
                       <IconButton label="Editar" onClick={() => openEdit(server)} disabled={pending}>
                         <Pencil className="size-4" />
                       </IconButton>
-                      <IconButton
-                        label="Deletar"
-                        danger
-                        onClick={() => remove(server)}
-                        disabled={pending}
-                      >
-                        <Trash2 className="size-4" />
-                      </IconButton>
+                      {canManage ? (
+                        <IconButton
+                          label="Deletar"
+                          danger
+                          onClick={() => remove(server)}
+                          disabled={pending}
+                        >
+                          <Trash2 className="size-4" />
+                        </IconButton>
+                      ) : null}
                     </div>
                   </td>
                 </tr>
@@ -166,7 +197,9 @@ export function DnsManager({ servers }: { servers: DnsServer[] }) {
         title={editing ? "Editar DNS" : "Nova DNS"}
         description={
           editing
-            ? `Código de parceria ${editing.partner_code} (não muda ao editar)`
+            ? canManage
+              ? `Código de parceria ${editing.partner_code} (não muda ao editar)`
+              : "Você pode alterar título e endereço. Código, vencimento e exclusão ficam com o suporte."
             : "O código de parceria de 9 dígitos é gerado automaticamente."
         }
       >
@@ -189,28 +222,45 @@ export function DnsManager({ servers }: { servers: DnsServer[] }) {
             />
           </Field>
 
-          <Field label="Vencimento da mensalidade" hint="Opcional. Deixe em branco se não houver data.">
-            <Input
-              type="date"
-              value={form.expires_at}
-              onChange={(e) => setForm({ ...form, expires_at: e.target.value })}
-            />
-          </Field>
-
-          <label className="flex items-center gap-3 rounded-lg border border-edge bg-surface px-3 py-2.5">
-            <input
-              type="checkbox"
-              checked={form.status}
-              onChange={(e) => setForm({ ...form, status: e.target.checked })}
-              className="size-4 accent-red-600"
-            />
-            <span className="text-sm text-zinc-300">
-              DNS ativa
-              <span className="block text-xs text-zinc-500">
-                Quando inativa, o handshake do app é recusado.
-              </span>
-            </span>
-          </label>
+          {canManage ? (
+            <>
+              <Field label="Atrelar ao acesso" hint="Deixe em Admin se a DNS for da operação.">
+                <select
+                  value={form.owner_id}
+                  onChange={(e) => setForm({ ...form, owner_id: e.target.value })}
+                  className="w-full rounded-lg border border-edge bg-surface px-3 py-2.5 text-sm text-zinc-100 outline-none"
+                >
+                  <option value="">Admin</option>
+                  {owners.map((owner) => (
+                    <option key={owner.id} value={owner.id}>
+                      {owner.name} — {owner.email}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Vencimento da mensalidade" hint="Opcional. Deixe em branco se não houver data.">
+                <Input
+                  type="date"
+                  value={form.expires_at}
+                  onChange={(e) => setForm({ ...form, expires_at: e.target.value })}
+                />
+              </Field>
+              <label className="flex items-center gap-3 rounded-lg border border-edge bg-surface px-3 py-2.5">
+                <input
+                  type="checkbox"
+                  checked={form.status}
+                  onChange={(e) => setForm({ ...form, status: e.target.checked })}
+                  className="size-4 accent-red-600"
+                />
+                <span className="text-sm text-zinc-300">
+                  DNS ativa
+                  <span className="block text-xs text-zinc-500">
+                    Quando inativa, o handshake do app é recusado.
+                  </span>
+                </span>
+              </label>
+            </>
+          ) : null}
 
           <FormError message={error} />
 

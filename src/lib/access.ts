@@ -28,10 +28,32 @@ export function isAppAccessValid(user: AppUserWithDns, now = new Date()): boolea
   return trialEnd >= now;
 }
 
-export function isDnsSubscriptionValid(server: Pick<DnsServer, "expires_at" | "status">, now = new Date()): boolean {
+export function isTimestampActive(value: string | null | undefined, now = new Date()): boolean {
+  if (!value) return true;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return true;
+  return date >= now;
+}
+
+/** DNS só vale se estiver marcada ativa, dentro do vencimento e com o dono do painel ainda vigente. */
+export function isDnsEffectivelyActive(
+  server: Pick<DnsServer, "status" | "expires_at"> & {
+    panel_users?: { status?: boolean | null; expires_at?: string | null } | null;
+  },
+  now = new Date(),
+): boolean {
   if (!server.status) return false;
-  if (!server.expires_at) return true;
-  return new Date(server.expires_at) >= now;
+  if (!isTimestampActive(server.expires_at, now)) return false;
+  const owner = server.panel_users;
+  if (owner) {
+    if (owner.status === false) return false;
+    if (!isTimestampActive(owner.expires_at, now)) return false;
+  }
+  return true;
+}
+
+export function isDnsSubscriptionValid(server: Pick<DnsServer, "expires_at" | "status">, now = new Date()): boolean {
+  return isDnsEffectivelyActive(server, now);
 }
 
 export function toDateInput(value: string | null | undefined): string {

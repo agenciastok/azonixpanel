@@ -2,17 +2,21 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LogOut, Server, Users, Tv } from "lucide-react";
+import { LayoutDashboard, LogOut, Server, Tv, UserPlus, Users } from "lucide-react";
 
 import { logout } from "@/app/actions/auth";
+import type { SessionUser } from "@/lib/types";
 
-const NAV = [
-  { href: "/dashboard/dns", label: "Gerenciamento de DNS", icon: Server },
-  { href: "/dashboard/users", label: "Gerenciamento de Usuários", icon: Users },
-];
-
-export function Sidebar() {
+export function Sidebar({ session }: { session: SessionUser }) {
   const pathname = usePathname();
+  const admin = session.role === "admin";
+
+  const nav = [
+    { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, exact: true },
+    { href: "/dashboard/dns", label: "Gerenciamento de DNS", icon: Server },
+    { href: "/dashboard/users", label: admin ? "Dispositivos" : "Meus dispositivos", icon: Users },
+    ...(admin ? [{ href: "/dashboard/accounts", label: "Acessos do painel", icon: UserPlus }] : []),
+  ];
 
   return (
     <aside className="flex w-64 shrink-0 flex-col border-r border-edge bg-panel">
@@ -22,13 +26,13 @@ export function Sidebar() {
         </span>
         <div>
           <p className="text-sm font-semibold tracking-tight text-white">SlimPlay</p>
-          <p className="text-xs text-zinc-500">Painel ADM</p>
+          <p className="text-xs text-zinc-500">{admin ? "Painel ADM" : "Painel do parceiro"}</p>
         </div>
       </div>
 
       <nav className="flex-1 space-y-1 p-3">
-        {NAV.map(({ href, label, icon: Icon }) => {
-          const active = pathname.startsWith(href);
+        {nav.map(({ href, label, icon: Icon, exact }) => {
+          const active = exact ? pathname === href : pathname.startsWith(href);
           return (
             <Link
               key={href}
@@ -46,15 +50,18 @@ export function Sidebar() {
         })}
       </nav>
 
-      <form action={logout} className="border-t border-edge p-3">
-        <button
-          type="submit"
-          className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-zinc-400 transition-colors hover:bg-panel-raised hover:text-zinc-100"
-        >
-          <LogOut className="size-4.5" />
-          Sair
-        </button>
-      </form>
+      <div className="border-t border-edge p-3">
+        <p className="truncate px-3 pb-2 text-xs text-zinc-500">{session.name}</p>
+        <form action={logout}>
+          <button
+            type="submit"
+            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-zinc-400 transition-colors hover:bg-panel-raised hover:text-zinc-100"
+          >
+            <LogOut className="size-4.5" />
+            Sair
+          </button>
+        </form>
+      </div>
     </aside>
   );
 }

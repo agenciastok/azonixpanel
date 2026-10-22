@@ -19,6 +19,9 @@ export const env = {
   get supabaseServiceRoleKey() {
     return required("SUPABASE_SERVICE_ROLE_KEY");
   },
+  get adminEmail() {
+    return required("ADMIN_EMAIL").trim().toLowerCase();
+  },
   get adminPassword() {
     return required("ADMIN_PASSWORD");
   },

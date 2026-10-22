@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 
-import { hasValidSession } from "@/lib/auth";
+import { getSession, isAdmin } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import type { ActionResult } from "@/lib/types";
 import { appUserSchema, firstIssue } from "@/lib/validation";
@@ -10,7 +10,10 @@ import { appUserSchema, firstIssue } from "@/lib/validation";
 const DUPLICATE = "23505";
 
 async function guard(): Promise<ActionResult | null> {
-  return (await hasValidSession()) ? null : { ok: false, error: "Sessão expirada. Faça login novamente." };
+  const session = await getSession();
+  if (!session) return { ok: false, error: "Sessão expirada. Faça login novamente." };
+  if (!isAdmin(session)) return { ok: false, error: "Somente o administrador pode alterar dispositivos." };
+  return null;
 }
 
 function describe(error: { code?: string; message: string }, fallback: string): string {

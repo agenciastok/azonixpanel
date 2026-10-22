@@ -96,6 +96,18 @@ export const dnsServerSchema = z.object({
     .regex(/^https?:\/\/.+/i, "Endereço DNS deve começar com http:// ou https://"),
   status: z.boolean().default(true),
   expires_at: optionalDate,
+  owner_id: z.union([z.literal(""), z.null(), z.undefined(), z.coerce.number().int().positive()]).transform((value) =>
+    value === "" || value == null ? null : value,
+  ),
+});
+
+export const dnsServerEditSchema = z.object({
+  title: z.string().trim().min(2, "Título precisa ter ao menos 2 caracteres").max(120),
+  dns_url: z
+    .string()
+    .trim()
+    .max(255)
+    .regex(/^https?:\/\/.+/i, "Endereço DNS deve começar com http:// ou https://"),
 });
 
 const optionalText = z
@@ -104,6 +116,26 @@ const optionalText = z
     const trimmed = value == null ? "" : String(value).trim();
     return trimmed ? trimmed : null;
   });
+
+export const resellerAccountSchema = z.object({
+  name: z.string().trim().min(2, "Nome precisa ter ao menos 2 caracteres").max(120),
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .email("Informe um e-mail válido")
+    .max(180),
+  password: z.string().min(8, "Senha precisa ter ao menos 8 caracteres").max(120),
+  phone: optionalText,
+  telegram: optionalText,
+  dns_title: z.string().trim().min(2, "Título da DNS precisa ter ao menos 2 caracteres").max(120),
+  dns_url: z
+    .string()
+    .trim()
+    .max(255)
+    .regex(/^https?:\/\/.+/i, "Endereço DNS deve começar com http:// ou https://"),
+  expires_at: optionalDate,
+});
 
 export const appUserSchema = z
   .object({
@@ -150,6 +182,8 @@ export const handshakeSchema = z.object({
 });
 
 export type DnsServerInput = z.infer<typeof dnsServerSchema>;
+export type DnsServerEditInput = z.infer<typeof dnsServerEditSchema>;
+export type ResellerAccountInput = z.infer<typeof resellerAccountSchema>;
 export type AppUserInput = z.infer<typeof appUserSchema>;
 
 /** Primeira mensagem de erro de um safeParse, pronta para exibir no formulário. */

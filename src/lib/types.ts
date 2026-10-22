@@ -1,3 +1,24 @@
+export type PanelRole = "admin" | "reseller";
+
+export type PanelUser = {
+  id: number;
+  name: string;
+  email: string;
+  phone: string | null;
+  telegram: string | null;
+  role: PanelRole;
+  status: boolean;
+  expires_at: string | null;
+  created_at: string;
+};
+
+export type SessionUser = {
+  id: number;
+  role: PanelRole;
+  email: string;
+  name: string;
+};
+
 export type DnsServer = {
   id: number;
   title: string;
@@ -6,6 +27,8 @@ export type DnsServer = {
   status: boolean;
   expires_at: string | null;
   created_at: string;
+  owner_id: number | null;
+  panel_users?: Pick<PanelUser, "id" | "name" | "email" | "status" | "expires_at"> | null;
 };
 
 export type AppUser = {
@@ -29,16 +52,58 @@ export type AppUserWithDns = AppUser & {
   dns_servers: Pick<DnsServer, "id" | "title" | "partner_code" | "status" | "expires_at"> | null;
 };
 
+export type DnsSummary = {
+  id: number;
+  title: string;
+  partner_code: string | null;
+  status: boolean;
+  effectiveActive: boolean;
+  expires_at: string | null;
+  ownerName: string | null;
+  lists: number;
+  devices: number;
+};
+
+export type DashboardStats = {
+  devices: number;
+  lists: number;
+  dnsTotal: number;
+  dnsActive: number;
+  resellers: number;
+  topDns: DnsSummary | null;
+  dns: DnsSummary[];
+  recent: AppUserWithDns[];
+};
+
 export type Database = {
   public: {
     Tables: {
+      panel_users: {
+        Row: PanelUser & { password_hash: string };
+        Insert: Omit<PanelUser, "id" | "created_at"> & {
+          password_hash: string;
+          role?: PanelRole;
+          status?: boolean;
+        };
+        Update: Partial<Omit<PanelUser, "id" | "created_at">> & { password_hash?: string };
+        Relationships: [];
+      };
       dns_servers: {
         Row: DnsServer;
-        Insert: Omit<DnsServer, "id" | "partner_code" | "created_at"> & {
+        Insert: Omit<DnsServer, "id" | "partner_code" | "created_at" | "panel_users"> & {
           partner_code?: string;
+          owner_id?: number | null;
         };
-        Update: Partial<Omit<DnsServer, "id" | "created_at">>;
-        Relationships: [];
+        Update: Partial<Omit<DnsServer, "id" | "created_at" | "panel_users">>;
+        Relationships: [
+          {
+            foreignKeyName: "dns_servers_owner_id_fkey";
+            columns: ["owner_id"];
+            isOneToOne: false;
+            referencedRelation: "panel_users";
+            referencedColumns: ["id"];
+          },
+        ];
       };
       device_macs: {
         Row: {

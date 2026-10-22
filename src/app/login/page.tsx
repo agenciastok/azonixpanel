@@ -16,13 +16,16 @@ export default function LoginPage() {
           <span className="mb-3 grid size-12 place-items-center rounded-xl bg-accent/15 text-accent">
             <Tv className="size-6" />
           </span>
-          <h1 className="text-lg font-semibold text-white">SlimFlix</h1>
-          <p className="text-sm text-zinc-500">Acesso ao painel administrativo</p>
+          <h1 className="text-lg font-semibold text-white">SlimPlay</h1>
+          <p className="text-sm text-zinc-500">Entre com o e-mail e a senha do seu acesso</p>
         </div>
 
         <form action={formAction} className="space-y-4">
+          <Field label="E-mail">
+            <Input type="email" name="email" autoComplete="username" required autoFocus placeholder="voce@email.com" />
+          </Field>
           <Field label="Senha">
-            <Input type="password" name="password" autoComplete="current-password" required autoFocus />
+            <Input type="password" name="password" autoComplete="current-password" required />
           </Field>
 
           <FormError message={state?.error ?? null} />
