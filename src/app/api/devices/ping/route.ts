@@ -1,4 +1,4 @@
-import { findDevice, findDevices, registerPending, updateDeviceKey, activeCredentials, accessFields } from "@/lib/devices";
+import { findDevice, findDevices, registerPending, updateDeviceKey, activeCredentials, accessFields, dnsServersByHost, hostOf } from "@/lib/devices";
 import { json, options } from "@/lib/http";
 import { devicePingSchema } from "@/lib/validation";
 
@@ -37,19 +37,27 @@ export async function POST(request: Request) {
     }
 
     const access = accessFields(device);
+    const dnsByHost = await dnsServersByHost();
     const lists = (await findDevices(parsed.data.mac))
       .filter((row) => row.listId != null)
-      .map((row) => ({
-        id: row.listId,
-        username: row.username,
-        password: row.password,
-        dns_url: row.dns_servers?.dns_url ?? "",
-        dns_id: row.dns_id,
-        playlist_name: (row.playlistName ?? "").trim() || null,
-        playlist_type: (row.playlistType ?? "").trim() || null,
-        m3u_url: (row.m3uUrl ?? "").trim() || null,
-        partner_code: (row.dns_servers?.partner_code ?? "").trim() || null,
-      }));
+      .map((row) => {
+        const matched = row.dns_id == null ? (dnsByHost.get(hostOf(row.m3uUrl)) ?? null) : null;
+        const dns = row.dns_servers ?? matched;
+        return {
+          id: row.listId,
+          username: row.username,
+          password: row.password,
+          dns_url: row.dns_servers?.dns_url ?? "",
+          dns_id: row.dns_id,
+          playlist_name: (row.playlistName ?? "").trim() || null,
+          playlist_type: (row.playlistType ?? "").trim() || null,
+          m3u_url: (row.m3uUrl ?? "").trim() || null,
+          partner_code: (dns?.partner_code ?? "").trim() || null,
+          dns_status: dns?.status ?? null,
+          dns_expires_at: dns?.expires_at ?? null,
+          partner_dns: matched != null,
+        };
+      });
     if (access.blocked) {
       return json({ registered: true, active: false, ...access, lists });
     }
