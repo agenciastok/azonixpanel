@@ -42,7 +42,7 @@ export function Modal({ open, title, description, onClose, children }: ModalProp
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="relative w-full max-w-lg rounded-xl border border-edge bg-panel shadow-2xl"
+        className="relative flex max-h-[90vh] w-full max-w-lg flex-col rounded-xl border border-edge bg-panel shadow-2xl"
       >
         <div className="flex items-start justify-between gap-4 border-b border-edge px-6 py-4">
           <div>
@@ -59,7 +59,7 @@ export function Modal({ open, title, description, onClose, children }: ModalProp
           </button>
         </div>
 
-        <div className="px-6 py-5">{children}</div>
+        <div className="overflow-y-auto px-6 py-5">{children}</div>
       </div>
     </div>
   );

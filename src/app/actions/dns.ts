@@ -31,6 +31,7 @@ export async function createDnsServer(input: unknown): Promise<ActionResult> {
   revalidatePath("/dashboard");
   revalidatePath("/dashboard/dns");
   revalidatePath("/dashboard/users");
+  revalidatePath("/dashboard/accounts");
   return { ok: true };
 }
 
@@ -61,6 +62,7 @@ export async function updateDnsServer(id: number, input: unknown): Promise<Actio
   revalidatePath("/dashboard");
   revalidatePath("/dashboard/dns");
   revalidatePath("/dashboard/users");
+  revalidatePath("/dashboard/accounts");
   return { ok: true };
 }
 
@@ -89,6 +91,7 @@ export async function renewDnsServer(id: number): Promise<ActionResult> {
   revalidatePath("/dashboard");
   revalidatePath("/dashboard/dns");
   revalidatePath("/dashboard/users");
+  revalidatePath("/dashboard/accounts");
   return { ok: true };
 }
 
@@ -104,5 +107,6 @@ export async function deleteDnsServer(id: number): Promise<ActionResult> {
   revalidatePath("/dashboard");
   revalidatePath("/dashboard/dns");
   revalidatePath("/dashboard/users");
+  revalidatePath("/dashboard/accounts");
   return { ok: true };
 }

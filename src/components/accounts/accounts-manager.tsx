@@ -1,14 +1,17 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Plus, UserPlus } from "lucide-react";
+import { Plus, Trash2, UserPlus } from "lucide-react";
 
-import { createResellerAccount, setResellerStatus } from "@/app/actions/accounts";
+import { addDnsToReseller, createResellerAccount, deleteResellerAccount, setResellerStatus } from "@/app/actions/accounts";
 import { Field, FormError, GhostButton, Input, PrimaryButton } from "@/components/ui/form";
+import { IconButton } from "@/components/ui/icon-button";
 import { Modal } from "@/components/ui/modal";
 import { PageHeader } from "@/components/ui/page-header";
-import { formatDate, isTimestampActive, toDateInput } from "@/lib/access";
+import { formatDate, isTimestampActive } from "@/lib/access";
 import type { PanelUser } from "@/lib/types";
+
+type DnsForm = { title: string; dns_url: string };
 
 type FormState = {
   name: string;
@@ -16,10 +19,11 @@ type FormState = {
   password: string;
   phone: string;
   telegram: string;
-  dns_title: string;
-  dns_url: string;
+  dns: DnsForm[];
   expires_at: string;
 };
+
+const EMPTY_DNS: DnsForm = { title: "", dns_url: "" };
 
 const EMPTY: FormState = {
   name: "",
@@ -27,15 +31,17 @@ const EMPTY: FormState = {
   password: "",
   phone: "",
   telegram: "",
-  dns_title: "",
-  dns_url: "",
+  dns: [{ ...EMPTY_DNS }],
   expires_at: "",
 };
 
 export function AccountsManager({ accounts }: { accounts: PanelUser[] }) {
   const [open, setOpen] = useState(false);
+  const [dnsTarget, setDnsTarget] = useState<PanelUser | null>(null);
   const [form, setForm] = useState<FormState>(EMPTY);
+  const [extraDns, setExtraDns] = useState<DnsForm>(EMPTY_DNS);
   const [error, setError] = useState<string | null>(null);
+  const [dnsError, setDnsError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   function submit(event: React.FormEvent) {
@@ -52,9 +58,43 @@ export function AccountsManager({ accounts }: { accounts: PanelUser[] }) {
     });
   }
 
+  function submitExtraDns(event: React.FormEvent) {
+    event.preventDefault();
+    if (!dnsTarget) return;
+    setDnsError(null);
+    startTransition(async () => {
+      const result = await addDnsToReseller(dnsTarget.id, extraDns);
+      if (result.ok) {
+        setDnsTarget(null);
+        setExtraDns(EMPTY_DNS);
+      } else {
+        setDnsError(result.error);
+      }
+    });
+  }
+
   function toggle(account: PanelUser) {
     startTransition(async () => {
       const result = await setResellerStatus(account.id, !account.status);
+      if (!result.ok) window.alert(result.error);
+    });
+  }
+
+  function remove(account: PanelUser) {
+    const count = account.dns_servers?.length ?? 0;
+    const confirmed = window.confirm(
+      `Excluir o acesso de ${account.name}?\n\nO login será removido. ${
+        count === 1
+          ? "A DNS fica no painel com o admin."
+          : count > 1
+            ? "As DNS ficam no painel com o admin."
+            : "Nenhuma DNS será apagada."
+      }`,
+    );
+    if (!confirmed) return;
+
+    startTransition(async () => {
+      const result = await deleteResellerAccount(account.id);
       if (!result.ok) window.alert(result.error);
     });
   }
@@ -63,7 +103,7 @@ export function AccountsManager({ accounts }: { accounts: PanelUser[] }) {
     <>
       <PageHeader
         title="Acessos do painel"
-        subtitle="Somente o admin cria e-mail e senha. Cada cadastro gera uma DNS com código automático."
+        subtitle="Somente o admin cria e exclui logins. Um acesso pode ter várias DNS."
         action={
           <PrimaryButton
             type="button"
@@ -85,8 +125,8 @@ export function AccountsManager({ accounts }: { accounts: PanelUser[] }) {
             <tr>
               <th className="px-5 py-3.5 font-medium">Nome</th>
               <th className="px-5 py-3.5 font-medium">E-mail</th>
+              <th className="px-5 py-3.5 font-medium">DNS</th>
               <th className="px-5 py-3.5 font-medium">Telefone</th>
-              <th className="px-5 py-3.5 font-medium">Telegram</th>
               <th className="px-5 py-3.5 font-medium">Vencimento</th>
               <th className="px-5 py-3.5 font-medium">Status</th>
               <th className="px-5 py-3.5 text-right font-medium">Ações</th>
@@ -103,12 +143,28 @@ export function AccountsManager({ accounts }: { accounts: PanelUser[] }) {
             ) : (
               accounts.map((account) => {
                 const active = account.status && isTimestampActive(account.expires_at);
+                const servers = account.dns_servers ?? [];
                 return (
                   <tr key={account.id} className="hover:bg-panel-raised/60">
                     <td className="px-5 py-4 font-medium text-white">{account.name}</td>
                     <td className="px-5 py-4 text-zinc-300">{account.email}</td>
+                    <td className="px-5 py-4 text-zinc-300">
+                      {servers.length === 0 ? (
+                        <span className="text-zinc-500">—</span>
+                      ) : (
+                        <ul className="space-y-1">
+                          {servers.map((server) => (
+                            <li key={server.id}>
+                              <span className="text-white">{server.title}</span>
+                              {server.partner_code ? (
+                                <span className="ml-2 font-mono text-xs text-zinc-500">{server.partner_code}</span>
+                              ) : null}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </td>
                     <td className="px-5 py-4 text-zinc-400">{account.phone ?? "—"}</td>
-                    <td className="px-5 py-4 text-zinc-400">{account.telegram ?? "—"}</td>
                     <td className="px-5 py-4 text-zinc-300">{formatDate(account.expires_at)}</td>
                     <td className="px-5 py-4">
                       <span
@@ -119,15 +175,32 @@ export function AccountsManager({ accounts }: { accounts: PanelUser[] }) {
                         {active ? "Ativo" : "Inativo"}
                       </span>
                     </td>
-                    <td className="px-5 py-4 text-right">
-                      <button
-                        type="button"
-                        disabled={pending}
-                        onClick={() => toggle(account)}
-                        className="rounded-md border border-edge px-2.5 py-1.5 text-xs text-zinc-300 hover:bg-panel-raised disabled:opacity-40"
-                      >
-                        {account.status ? "Desativar" : "Ativar"}
-                      </button>
+                    <td className="px-5 py-4">
+                      <div className="flex items-center justify-end gap-1">
+                        <button
+                          type="button"
+                          disabled={pending}
+                          onClick={() => {
+                            setDnsTarget(account);
+                            setExtraDns(EMPTY_DNS);
+                            setDnsError(null);
+                          }}
+                          className="rounded-md border border-edge px-2.5 py-1.5 text-xs text-zinc-300 hover:bg-panel-raised disabled:opacity-40"
+                        >
+                          Adicionar DNS
+                        </button>
+                        <button
+                          type="button"
+                          disabled={pending}
+                          onClick={() => toggle(account)}
+                          className="rounded-md border border-edge px-2.5 py-1.5 text-xs text-zinc-300 hover:bg-panel-raised disabled:opacity-40"
+                        >
+                          {account.status ? "Desativar" : "Ativar"}
+                        </button>
+                        <IconButton label="Excluir acesso" danger onClick={() => remove(account)} disabled={pending}>
+                          <Trash2 className="size-4" />
+                        </IconButton>
+                      </div>
                     </td>
                   </tr>
                 );
@@ -141,7 +214,7 @@ export function AccountsManager({ accounts }: { accounts: PanelUser[] }) {
         open={open}
         onClose={() => setOpen(false)}
         title="Novo acesso de parceiro"
-        description="O código de parceria da DNS é gerado automaticamente. Esse usuário só poderá editar as DNS dele."
+        description="Cadastre uma ou várias DNS. O código de parceria é gerado automaticamente. Esse usuário só poderá editar as DNS dele."
       >
         <form onSubmit={submit} className="space-y-4">
           <Field label="Nome">
@@ -176,18 +249,66 @@ export function AccountsManager({ accounts }: { accounts: PanelUser[] }) {
               />
             </Field>
           </div>
-          <Field label="Título da DNS">
-            <Input value={form.dns_title} onChange={(e) => setForm({ ...form, dns_title: e.target.value })} required />
-          </Field>
-          <Field label="Endereço DNS" hint="Inclua o protocolo e a porta.">
-            <Input
-              value={form.dns_url}
-              onChange={(e) => setForm({ ...form, dns_url: e.target.value })}
-              placeholder="http://servidor.com"
-              required
-            />
-          </Field>
-          <Field label="Vencimento" hint="Expira o acesso e deixa a DNS inativa.">
+
+          <div className="space-y-3 rounded-lg border border-edge bg-surface/60 p-3">
+            <p className="text-sm font-medium text-zinc-300">DNS deste acesso</p>
+            {form.dns.map((item, index) => (
+              <div key={index} className="space-y-3 rounded-lg border border-edge bg-panel p-3">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs uppercase tracking-wider text-zinc-500">DNS {index + 1}</p>
+                  {form.dns.length > 1 ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setForm({
+                          ...form,
+                          dns: form.dns.filter((_, current) => current !== index),
+                        })
+                      }
+                      className="text-xs text-zinc-500 hover:text-red-300"
+                    >
+                      Remover
+                    </button>
+                  ) : null}
+                </div>
+                <Field label="Título da DNS">
+                  <Input
+                    value={item.title}
+                    onChange={(e) => {
+                      const dns = form.dns.map((current, currentIndex) =>
+                        currentIndex === index ? { ...current, title: e.target.value } : current,
+                      );
+                      setForm({ ...form, dns });
+                    }}
+                    required
+                  />
+                </Field>
+                <Field label="Endereço DNS" hint="Inclua o protocolo e a porta.">
+                  <Input
+                    value={item.dns_url}
+                    onChange={(e) => {
+                      const dns = form.dns.map((current, currentIndex) =>
+                        currentIndex === index ? { ...current, dns_url: e.target.value } : current,
+                      );
+                      setForm({ ...form, dns });
+                    }}
+                    placeholder="http://servidor.com"
+                    required
+                  />
+                </Field>
+              </div>
+            ))}
+            <GhostButton
+              type="button"
+              onClick={() => setForm({ ...form, dns: [...form.dns, { ...EMPTY_DNS }] })}
+              className="w-full"
+            >
+              <Plus className="size-4" />
+              Adicionar outra DNS
+            </GhostButton>
+          </div>
+
+          <Field label="Vencimento" hint="Expira o acesso e deixa as DNS inativas.">
             <Input
               type="date"
               value={form.expires_at}
@@ -201,6 +322,40 @@ export function AccountsManager({ accounts }: { accounts: PanelUser[] }) {
             </GhostButton>
             <PrimaryButton type="submit" disabled={pending}>
               {pending ? "Salvando..." : "Criar acesso"}
+            </PrimaryButton>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        open={dnsTarget != null}
+        onClose={() => setDnsTarget(null)}
+        title={dnsTarget ? `Nova DNS para ${dnsTarget.name}` : "Nova DNS"}
+        description="Essa DNS entra no mesmo login. O código de parceria é gerado automaticamente."
+      >
+        <form onSubmit={submitExtraDns} className="space-y-4">
+          <Field label="Título da DNS">
+            <Input
+              value={extraDns.title}
+              onChange={(e) => setExtraDns({ ...extraDns, title: e.target.value })}
+              required
+            />
+          </Field>
+          <Field label="Endereço DNS" hint="Inclua o protocolo e a porta.">
+            <Input
+              value={extraDns.dns_url}
+              onChange={(e) => setExtraDns({ ...extraDns, dns_url: e.target.value })}
+              placeholder="http://servidor.com"
+              required
+            />
+          </Field>
+          <FormError message={dnsError} />
+          <div className="flex justify-end gap-2 pt-1">
+            <GhostButton type="button" onClick={() => setDnsTarget(null)} disabled={pending}>
+              Cancelar
+            </GhostButton>
+            <PrimaryButton type="submit" disabled={pending}>
+              {pending ? "Salvando..." : "Adicionar DNS"}
             </PrimaryButton>
           </div>
         </form>

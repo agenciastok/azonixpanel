@@ -3,7 +3,15 @@ import "server-only";
 import { isDnsEffectivelyActive } from "@/lib/access";
 import { isAdmin } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
-import type { AppUserWithDns, DashboardStats, DnsServer, DnsSummary, PanelUser, SessionUser } from "@/lib/types";
+import type {
+  AppUserWithDns,
+  DashboardStats,
+  DnsServer,
+  DnsSummary,
+  PanelUser,
+  PanelUserDns,
+  SessionUser,
+} from "@/lib/types";
 
 const DNS_SELECT =
   "id, title, dns_url, partner_code, status, expires_at, created_at, owner_id, panel_users(id, name, email, status, expires_at)";
@@ -33,14 +41,24 @@ export async function getOwnedDnsIds(session: SessionUser): Promise<number[] | n
   return servers.map((server) => server.id);
 }
 
+function normalizeAccount(
+  row: PanelUser & { dns_servers?: PanelUserDns | PanelUserDns[] | null },
+): PanelUser {
+  const dns = row.dns_servers;
+  return {
+    ...row,
+    dns_servers: Array.isArray(dns) ? dns : dns ? [dns] : [],
+  };
+}
+
 export async function listPanelUsers(): Promise<PanelUser[]> {
   const { data, error } = await supabaseAdmin()
     .from("panel_users")
-    .select("id, name, email, phone, telegram, role, status, expires_at, created_at")
+    .select("id, name, email, phone, telegram, role, status, expires_at, created_at, dns_servers(id, title, partner_code)")
     .eq("role", "reseller")
     .order("created_at", { ascending: false });
   if (error) throw new Error(`Falha ao carregar acessos: ${error.message}`);
-  return (data ?? []) as PanelUser[];
+  return ((data ?? []) as PanelUser[]).map(normalizeAccount);
 }
 
 type DeviceRow = {

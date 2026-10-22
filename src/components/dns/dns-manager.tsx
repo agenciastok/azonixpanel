@@ -93,7 +93,7 @@ export function DnsManager({
     <>
       <PageHeader
         title="Gerenciamento de DNS"
-        subtitle={`${servers.length} ${servers.length === 1 ? "servidor cadastrado" : "servidores cadastrados"}`}
+        subtitle={`${servers.length} ${servers.length === 1 ? "servidor cadastrado" : "servidores cadastrados"}. Um acesso pode ter várias DNS.`}
         action={
           canManage ? (
             <PrimaryButton type="button" onClick={openCreate}>
@@ -224,7 +224,7 @@ export function DnsManager({
 
           {canManage ? (
             <>
-              <Field label="Atrelar ao acesso" hint="Deixe em Admin se a DNS for da operação.">
+              <Field label="Atrelar ao acesso" hint="Pode repetir o mesmo parceiro em várias DNS. Deixe em Admin se for da operação.">
                 <select
                   value={form.owner_id}
                   onChange={(e) => setForm({ ...form, owner_id: e.target.value })}

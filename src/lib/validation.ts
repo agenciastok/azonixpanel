@@ -117,6 +117,15 @@ const optionalText = z
     return trimmed ? trimmed : null;
   });
 
+export const resellerDnsSchema = z.object({
+  title: z.string().trim().min(2, "Título da DNS precisa ter ao menos 2 caracteres").max(120),
+  dns_url: z
+    .string()
+    .trim()
+    .max(255)
+    .regex(/^https?:\/\/.+/i, "Endereço DNS deve começar com http:// ou https://"),
+});
+
 export const resellerAccountSchema = z.object({
   name: z.string().trim().min(2, "Nome precisa ter ao menos 2 caracteres").max(120),
   email: z
@@ -128,12 +137,7 @@ export const resellerAccountSchema = z.object({
   password: z.string().min(8, "Senha precisa ter ao menos 8 caracteres").max(120),
   phone: optionalText,
   telegram: optionalText,
-  dns_title: z.string().trim().min(2, "Título da DNS precisa ter ao menos 2 caracteres").max(120),
-  dns_url: z
-    .string()
-    .trim()
-    .max(255)
-    .regex(/^https?:\/\/.+/i, "Endereço DNS deve começar com http:// ou https://"),
+  dns: z.array(resellerDnsSchema).min(1, "Cadastre ao menos uma DNS").max(20, "Limite de 20 DNS por cadastro"),
   expires_at: optionalDate,
 });
 

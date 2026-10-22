@@ -1,5 +1,11 @@
 export type PanelRole = "admin" | "reseller";
 
+export type PanelUserDns = {
+  id: number;
+  title: string;
+  partner_code: string | null;
+};
+
 export type PanelUser = {
   id: number;
   name: string;
@@ -10,6 +16,7 @@ export type PanelUser = {
   status: boolean;
   expires_at: string | null;
   created_at: string;
+  dns_servers?: PanelUserDns[];
 };
 
 export type SessionUser = {
