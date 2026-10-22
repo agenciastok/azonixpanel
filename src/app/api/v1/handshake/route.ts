@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { isDnsEffectivelyActive } from "@/lib/access";
+import { PLAN_LIMIT_MESSAGE, partnerCodeCanAcceptDevice } from "@/lib/plan-limit";
 import { supabaseAdmin } from "@/lib/supabase";
 import { firstIssue, handshakeSchema } from "@/lib/validation";
 
@@ -75,6 +76,21 @@ export async function POST(request: Request) {
   if (list.error) {
     console.error("[handshake] falha ao consultar lists", list.error);
     return error("Erro interno ao consultar o dispositivo.", 500);
+  }
+
+  if (!list.data) {
+    try {
+      const allowed = await partnerCodeCanAcceptDevice(code, mac);
+      if (!allowed) {
+        return NextResponse.json(
+          { status: "error", message: PLAN_LIMIT_MESSAGE, limit_reached: true },
+          { status: 403, headers: { "cache-control": "no-store" } },
+        );
+      }
+    } catch (planError) {
+      console.error("[handshake] falha ao validar o plano", planError);
+      return error("Erro interno ao consultar o servidor.", 500);
+    }
   }
 
   return NextResponse.json(

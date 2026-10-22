@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { PANEL_PLAN_VALUES } from "@/lib/plans";
+
 const MAC_SEPARATED = /^([0-9a-f]{2}[:-]){5}[0-9a-f]{2}$/i;
 const MAC_HEX = /^[0-9a-f]{12}$/i;
 const DEVICE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -138,7 +140,12 @@ export const resellerAccountSchema = z.object({
   phone: optionalText,
   telegram: optionalText,
   dns: z.array(resellerDnsSchema).min(1, "Cadastre ao menos uma DNS").max(20, "Limite de 20 DNS por cadastro"),
+  plan: z.enum(PANEL_PLAN_VALUES, { error: "Selecione um plano." }),
   expires_at: optionalDate,
+});
+
+export const resellerPlanSchema = z.object({
+  plan: z.enum(PANEL_PLAN_VALUES, { error: "Selecione um plano." }),
 });
 
 export const appUserSchema = z

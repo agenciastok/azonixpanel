@@ -6,7 +6,7 @@ import { requireAdmin } from "@/lib/auth";
 import { hashPassword } from "@/lib/password";
 import { supabaseAdmin } from "@/lib/supabase";
 import type { ActionResult } from "@/lib/types";
-import { firstIssue, resellerAccountSchema, resellerDnsSchema } from "@/lib/validation";
+import { firstIssue, resellerAccountSchema, resellerDnsSchema, resellerPlanSchema } from "@/lib/validation";
 
 const DUPLICATE = "23505";
 
@@ -36,6 +36,7 @@ export async function createResellerAccount(input: unknown): Promise<ActionResul
       telegram: data.telegram,
       role: "reseller",
       status: true,
+      plan: data.plan,
       expires_at: data.expires_at,
     })
     .select("id")
@@ -94,6 +95,24 @@ export async function addDnsToReseller(ownerId: number, input: unknown): Promise
   });
 
   if (dns.error) return { ok: false, error: `Não foi possível cadastrar a DNS: ${dns.error.message}` };
+
+  refreshAccounts();
+  return { ok: true };
+}
+
+export async function setResellerPlan(id: number, input: unknown): Promise<ActionResult> {
+  await requireAdmin();
+  if (!Number.isInteger(id) || id <= 0) return { ok: false, error: "Acesso inválido." };
+
+  const parsed = resellerPlanSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: firstIssue(parsed.error) };
+
+  const { error } = await supabaseAdmin()
+    .from("panel_users")
+    .update({ plan: parsed.data.plan })
+    .eq("id", id)
+    .eq("role", "reseller");
+  if (error) return { ok: false, error: `Não foi possível atualizar o plano: ${error.message}` };
 
   refreshAccounts();
   return { ok: true };

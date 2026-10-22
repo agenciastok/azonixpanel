@@ -2,12 +2,14 @@ import "server-only";
 
 import { isDnsEffectivelyActive } from "@/lib/access";
 import { isAdmin } from "@/lib/auth";
+import { isPanelPlan } from "@/lib/plans";
 import { supabaseAdmin } from "@/lib/supabase";
 import type {
   AppUserWithDns,
   DashboardStats,
   DnsServer,
   DnsSummary,
+  PanelPlan,
   PanelUser,
   PanelUserDns,
   SessionUser,
@@ -52,13 +54,53 @@ function normalizeAccount(
 }
 
 export async function listPanelUsers(): Promise<PanelUser[]> {
-  const { data, error } = await supabaseAdmin()
+  const supabase = supabaseAdmin();
+  const { data, error } = await supabase
     .from("panel_users")
-    .select("id, name, email, phone, telegram, role, status, expires_at, created_at, dns_servers(id, title, partner_code)")
+    .select(
+      "id, name, email, phone, telegram, role, status, expires_at, created_at, plan, dns_servers(id, title, partner_code)",
+    )
     .eq("role", "reseller")
     .order("created_at", { ascending: false });
   if (error) throw new Error(`Falha ao carregar acessos: ${error.message}`);
-  return ((data ?? []) as PanelUser[]).map(normalizeAccount);
+
+  const accounts = ((data ?? []) as PanelUser[]).map((row) =>
+    normalizeAccount({
+      ...row,
+      plan: isPanelPlan(row.plan) ? row.plan : "unlimited",
+    }),
+  );
+
+  const ownerIds = accounts.map((account) => account.id);
+  const usage = new Map<number, number>();
+  if (ownerIds.length > 0) {
+    const owned = await supabase.from("dns_servers").select("id, owner_id").in("owner_id", ownerIds);
+    if (owned.error) throw new Error(`Falha ao carregar DNS dos acessos: ${owned.error.message}`);
+    const dnsToOwner = new Map<number, number>();
+    for (const row of owned.data ?? []) {
+      if (row.owner_id != null) dnsToOwner.set(row.id, row.owner_id);
+    }
+    const dnsIds = [...dnsToOwner.keys()];
+    if (dnsIds.length > 0) {
+      const lists = await supabase.from("lists").select("dns_id, mac_address").in("dns_id", dnsIds);
+      if (lists.error) throw new Error(`Falha ao contar ativos: ${lists.error.message}`);
+      const macsByOwner = new Map<number, Set<string>>();
+      for (const row of lists.data ?? []) {
+        if (row.dns_id == null) continue;
+        const ownerId = dnsToOwner.get(row.dns_id);
+        if (ownerId == null) continue;
+        const bucket = macsByOwner.get(ownerId) ?? new Set<string>();
+        bucket.add(row.mac_address);
+        macsByOwner.set(ownerId, bucket);
+      }
+      for (const [ownerId, macs] of macsByOwner) usage.set(ownerId, macs.size);
+    }
+  }
+
+  return accounts.map((account) => ({
+    ...account,
+    active_devices: usage.get(account.id) ?? 0,
+  }));
 }
 
 type DeviceRow = {
@@ -202,10 +244,15 @@ export async function getDashboardStats(session: SessionUser): Promise<Dashboard
   }
 
   let resellers = 0;
+  let plan: PanelPlan | null = null;
   if (isAdmin(session)) {
     const accounts = await supabase.from("panel_users").select("id", { count: "exact", head: true }).eq("role", "reseller");
     if (accounts.error) throw new Error(`Falha ao contar acessos: ${accounts.error.message}`);
     resellers = accounts.count ?? 0;
+  } else {
+    const account = await supabase.from("panel_users").select("plan").eq("id", session.id).maybeSingle();
+    if (account.error) throw new Error(`Falha ao carregar o plano: ${account.error.message}`);
+    plan = isPanelPlan(account.data?.plan) ? account.data.plan : "unlimited";
   }
 
   const recent = await listAppUsers(session, 20);
@@ -216,6 +263,8 @@ export async function getDashboardStats(session: SessionUser): Promise<Dashboard
     dnsTotal: servers.length,
     dnsActive: dns.filter((item) => item.effectiveActive).length,
     resellers,
+    plan,
+    planActive: isAdmin(session) ? 0 : devices,
     topDns: dns[0] ?? null,
     dns,
     recent,

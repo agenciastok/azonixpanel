@@ -1,6 +1,7 @@
 import { MonitorSmartphone, Server, Trophy, Users } from "lucide-react";
 
 import { formatDate } from "@/lib/access";
+import { formatPlanUsage, planLabel } from "@/lib/plans";
 import type { DashboardStats, SessionUser } from "@/lib/types";
 
 function StatCard({
@@ -70,9 +71,9 @@ export function DashboardOverview({ stats, session }: { stats: DashboardStats; s
           />
         ) : (
           <StatCard
-            label="DNS com mais usuários"
-            value={stats.topDns?.title ?? "—"}
-            hint={stats.topDns ? `${stats.topDns.devices} dispositivos` : "Nenhuma DNS ainda"}
+            label="Plano"
+            value={formatPlanUsage(stats.plan, stats.planActive)}
+            hint={planLabel(stats.plan)}
             icon={Trophy}
           />
         )}

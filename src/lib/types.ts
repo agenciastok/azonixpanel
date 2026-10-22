@@ -1,3 +1,7 @@
+import type { PanelPlan } from "@/lib/plans";
+
+export type { PanelPlan } from "@/lib/plans";
+
 export type PanelRole = "admin" | "reseller";
 
 export type PanelUserDns = {
@@ -16,6 +20,8 @@ export type PanelUser = {
   status: boolean;
   expires_at: string | null;
   created_at: string;
+  plan: PanelPlan;
+  active_devices?: number;
   dns_servers?: PanelUserDns[];
 };
 
@@ -77,6 +83,8 @@ export type DashboardStats = {
   dnsTotal: number;
   dnsActive: number;
   resellers: number;
+  plan: PanelPlan | null;
+  planActive: number;
   topDns: DnsSummary | null;
   dns: DnsSummary[];
   recent: AppUserWithDns[];
@@ -87,12 +95,15 @@ export type Database = {
     Tables: {
       panel_users: {
         Row: PanelUser & { password_hash: string };
-        Insert: Omit<PanelUser, "id" | "created_at"> & {
+        Insert: Omit<PanelUser, "id" | "created_at" | "active_devices" | "dns_servers"> & {
           password_hash: string;
           role?: PanelRole;
           status?: boolean;
+          plan?: PanelPlan;
         };
-        Update: Partial<Omit<PanelUser, "id" | "created_at">> & { password_hash?: string };
+        Update: Partial<Omit<PanelUser, "id" | "created_at" | "active_devices" | "dns_servers">> & {
+          password_hash?: string;
+        };
         Relationships: [];
       };
       dns_servers: {
@@ -192,7 +203,11 @@ export type Database = {
       };
     };
     Views: Record<never, never>;
-    Functions: Record<never, never>;
+    Functions: {
+      partner_code_active_count: { Args: { p_code: string }; Returns: number };
+      partner_code_limit_reached: { Args: { p_code: string }; Returns: boolean };
+      partner_code_can_accept_device: { Args: { p_code: string; p_mac: string }; Returns: boolean };
+    };
     Enums: Record<never, never>;
     CompositeTypes: Record<never, never>;
   };

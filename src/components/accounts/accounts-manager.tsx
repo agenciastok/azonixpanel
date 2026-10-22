@@ -3,13 +3,20 @@
 import { useState, useTransition } from "react";
 import { Plus, Trash2, UserPlus } from "lucide-react";
 
-import { addDnsToReseller, createResellerAccount, deleteResellerAccount, setResellerStatus } from "@/app/actions/accounts";
-import { Field, FormError, GhostButton, Input, PrimaryButton } from "@/components/ui/form";
+import {
+  addDnsToReseller,
+  createResellerAccount,
+  deleteResellerAccount,
+  setResellerPlan,
+  setResellerStatus,
+} from "@/app/actions/accounts";
+import { Field, FormError, GhostButton, Input, PrimaryButton, Select } from "@/components/ui/form";
 import { IconButton } from "@/components/ui/icon-button";
 import { Modal } from "@/components/ui/modal";
 import { PageHeader } from "@/components/ui/page-header";
 import { formatDate, isTimestampActive } from "@/lib/access";
-import type { PanelUser } from "@/lib/types";
+import { PANEL_PLANS, formatPlanUsage, planLimit } from "@/lib/plans";
+import type { PanelPlan, PanelUser } from "@/lib/types";
 
 type DnsForm = { title: string; dns_url: string };
 
@@ -20,6 +27,7 @@ type FormState = {
   phone: string;
   telegram: string;
   dns: DnsForm[];
+  plan: PanelPlan;
   expires_at: string;
 };
 
@@ -32,6 +40,7 @@ const EMPTY: FormState = {
   phone: "",
   telegram: "",
   dns: [{ ...EMPTY_DNS }],
+  plan: "50",
   expires_at: "",
 };
 
@@ -70,6 +79,14 @@ export function AccountsManager({ accounts }: { accounts: PanelUser[] }) {
       } else {
         setDnsError(result.error);
       }
+    });
+  }
+
+  function changePlan(account: PanelUser, plan: PanelPlan) {
+    if (plan === account.plan) return;
+    startTransition(async () => {
+      const result = await setResellerPlan(account.id, { plan });
+      if (!result.ok) window.alert(result.error);
     });
   }
 
@@ -126,6 +143,7 @@ export function AccountsManager({ accounts }: { accounts: PanelUser[] }) {
               <th className="px-5 py-3.5 font-medium">Nome</th>
               <th className="px-5 py-3.5 font-medium">E-mail</th>
               <th className="px-5 py-3.5 font-medium">DNS</th>
+              <th className="px-5 py-3.5 font-medium">Plano</th>
               <th className="px-5 py-3.5 font-medium">Telefone</th>
               <th className="px-5 py-3.5 font-medium">Vencimento</th>
               <th className="px-5 py-3.5 font-medium">Status</th>
@@ -135,7 +153,7 @@ export function AccountsManager({ accounts }: { accounts: PanelUser[] }) {
           <tbody className="divide-y divide-edge">
             {accounts.length === 0 ? (
               <tr>
-                <td colSpan={7} className="px-5 py-14 text-center">
+                <td colSpan={8} className="px-5 py-14 text-center">
                   <UserPlus className="mx-auto mb-3 size-8 text-zinc-700" />
                   <p className="text-zinc-400">Nenhum acesso de parceiro ainda.</p>
                 </td>
@@ -163,6 +181,32 @@ export function AccountsManager({ accounts }: { accounts: PanelUser[] }) {
                           ))}
                         </ul>
                       )}
+                    </td>
+                    <td className="px-5 py-4">
+                      <div className="space-y-1">
+                        <Select
+                          value={account.plan}
+                          disabled={pending}
+                          onChange={(e) => changePlan(account, e.target.value as PanelPlan)}
+                          aria-label={`Plano de ${account.name}`}
+                        >
+                          {PANEL_PLANS.map((item) => (
+                            <option key={item.value} value={item.value}>
+                              {item.label}
+                            </option>
+                          ))}
+                        </Select>
+                        <p
+                          className={`text-xs ${
+                            planLimit(account.plan) != null &&
+                            (account.active_devices ?? 0) >= (planLimit(account.plan) ?? 0)
+                              ? "text-accent"
+                              : "text-zinc-500"
+                          }`}
+                        >
+                          {formatPlanUsage(account.plan, account.active_devices ?? 0)}
+                        </p>
+                      </div>
                     </td>
                     <td className="px-5 py-4 text-zinc-400">{account.phone ?? "—"}</td>
                     <td className="px-5 py-4 text-zinc-300">{formatDate(account.expires_at)}</td>
@@ -308,6 +352,15 @@ export function AccountsManager({ accounts }: { accounts: PanelUser[] }) {
             </GhostButton>
           </div>
 
+          <Field label="Plano" hint="Limite de aparelhos distintos que podem entrar com os códigos deste acesso.">
+            <Select value={form.plan} onChange={(e) => setForm({ ...form, plan: e.target.value as PanelPlan })} required>
+              {PANEL_PLANS.map((item) => (
+                <option key={item.value} value={item.value}>
+                  {item.label}
+                </option>
+              ))}
+            </Select>
+          </Field>
           <Field label="Vencimento" hint="Expira o acesso e deixa as DNS inativas.">
             <Input
               type="date"
