@@ -238,7 +238,7 @@ export function DnsManager({
                   ))}
                 </select>
               </Field>
-              <Field label="Vencimento da mensalidade" hint="Opcional. Deixe em branco se não houver data.">
+              <Field label="Vencimento da mensalidade" hint="Data anterior a hoje desativa a DNS no banco.">
                 <Input
                   type="date"
                   value={form.expires_at}

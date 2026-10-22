@@ -447,7 +447,7 @@ function AccountFields<T extends Omit<FormState, "dns">>({
           ))}
         </Select>
       </Field>
-      <Field label="Vencimento" hint="Expira o acesso e deixa as DNS inativas.">
+      <Field label="Vencimento" hint="Data anterior a hoje desativa o acesso e as DNS no banco.">
         <Input
           type="date"
           value={form.expires_at}

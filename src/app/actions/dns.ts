@@ -83,7 +83,7 @@ export async function renewDnsServer(id: number): Promise<ActionResult> {
 
   const { error } = await supabaseAdmin()
     .from("dns_servers")
-    .update({ expires_at: nextDnsRenewalDate(data.expires_at) })
+    .update({ expires_at: nextDnsRenewalDate(data.expires_at), status: true })
     .eq("id", id);
 
   if (error) return { ok: false, error: `Não foi possível renovar a DNS: ${error.message}` };
