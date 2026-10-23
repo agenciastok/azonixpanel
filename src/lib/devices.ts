@@ -285,14 +285,43 @@ export async function findDevice(mac: string): Promise<DeviceRecord | null> {
 }
 
 export async function findDnsByCode(code: string): Promise<LinkedDns | null> {
+  const normalized = code.replace(/\D/g, "").slice(0, 6);
   const { data, error } = await supabaseAdmin()
     .from("dns_servers")
     .select("id, dns_url, status, partner_code, expires_at, limit_reached")
-    .eq("partner_code", code)
+    .eq("partner_code", normalized)
     .maybeSingle();
 
   if (error) throw error;
   return data;
+}
+
+/** Este MAC já tem lista nesta DNS, então o limite não tira o acesso. */
+export async function macAlreadyOnDns(mac: string, dnsId: number): Promise<boolean> {
+  const { data, error } = await supabaseAdmin()
+    .from("lists")
+    .select("id")
+    .eq("mac_address", mac)
+    .eq("dns_id", dnsId)
+    .limit(1);
+  if (error) throw error;
+  return (data ?? []).length > 0;
+}
+
+/**
+ * Login com código, usuário e senha.
+ * status false (ou DNS vencida) recusa todo mundo.
+ * limit_reached true recusa só aparelho que ainda não entrou nesta DNS.
+ */
+export async function codeLoginDecision(
+  dns: LinkedDns,
+  mac: string,
+): Promise<"ok" | "inactive" | "limit"> {
+  const expiry = dns.expires_at ? Date.parse(dns.expires_at) : NaN;
+  const expired = !Number.isNaN(expiry) && Date.now() > expiry;
+  if (!dns.status || expired) return "inactive";
+  if (!dns.limit_reached) return "ok";
+  return (await macAlreadyOnDns(mac, dns.id)) ? "ok" : "limit";
 }
 
 function hexBody(value: string): string {

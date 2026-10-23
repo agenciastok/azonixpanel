@@ -200,7 +200,7 @@ export function DnsManager({
             ? canManage
               ? `Código de parceria ${editing.partner_code} (não muda ao editar)`
               : "Você pode alterar título e endereço. Código, vencimento e exclusão ficam com o suporte."
-            : "O código de parceria de 9 dígitos é gerado automaticamente."
+            : "O código de parceria de 6 dígitos é gerado automaticamente."
         }
       >
         <form onSubmit={submit} className="space-y-4">

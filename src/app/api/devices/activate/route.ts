@@ -1,6 +1,6 @@
-import { ACCESS_DENIED, findDevice, findDnsByCode, linkDevice } from "@/lib/devices";
+import { ACCESS_DENIED, codeLoginDecision, findDevice, findDnsByCode, linkDevice } from "@/lib/devices";
 import { json, options } from "@/lib/http";
-import { PLAN_LIMIT_MESSAGE, partnerCodeCanAcceptDevice } from "@/lib/plan-limit";
+import { PLAN_LIMIT_MESSAGE } from "@/lib/plan-limit";
 import { deviceActivateSchema } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
@@ -24,16 +24,19 @@ export async function POST(request: Request) {
 
   try {
     const dns = await findDnsByCode(parsed.data.code);
-    const dnsExpiry = dns?.expires_at ? Date.parse(dns.expires_at) : NaN;
-    if (!dns || !dns.status || (!Number.isNaN(dnsExpiry) && Date.now() > dnsExpiry)) {
+    if (!dns) {
       return json({ success: false, message: ACCESS_DENIED }, 401);
     }
 
-    const existing = await findDevice(parsed.data.mac);
-    const allowed = await partnerCodeCanAcceptDevice(parsed.data.code, parsed.data.mac);
-    if (!allowed) {
+    const decision = await codeLoginDecision(dns, parsed.data.mac);
+    if (decision === "inactive") {
+      return json({ success: false, message: ACCESS_DENIED }, 401);
+    }
+    if (decision === "limit") {
       return json({ success: false, message: PLAN_LIMIT_MESSAGE, limit_reached: true }, 403);
     }
+
+    const existing = await findDevice(parsed.data.mac);
 
     const linked = await linkDevice(parsed.data.mac, dns.id, existing, {
       username: parsed.data.username,

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { isDnsEffectivelyActive } from "@/lib/access";
-import { PLAN_LIMIT_MESSAGE, partnerCodeCanAcceptDevice } from "@/lib/plan-limit";
+import { PLAN_LIMIT_MESSAGE } from "@/lib/plan-limit";
 import { supabaseAdmin } from "@/lib/supabase";
 import { firstIssue, handshakeSchema } from "@/lib/validation";
 
@@ -13,7 +13,7 @@ function error(message: string, status: number) {
 
 /**
  * POST /api/v1/handshake
- * Body: { "code": "842682506", "mac": "EE:9E:C1:11:E0:BE" }
+ * Body: { "code": "842682", "mac": "EE:9E:C1:11:E0:BE" }
  *
  * Único endpoint público: o app de TV/mobile nunca fala direto com o Supabase.
  */
@@ -32,11 +32,12 @@ export async function POST(request: Request) {
 
   const { code, mac } = parsed.data;
   const supabase = supabaseAdmin();
+  const partnerCode = code.replace(/\D/g, "").slice(0, 6);
 
   const { data: dns, error: dnsError } = await supabase
     .from("dns_servers")
     .select("id, dns_url, status, expires_at, limit_reached, panel_users(status, expires_at)")
-    .eq("partner_code", code)
+    .eq("partner_code", partnerCode)
     .maybeSingle();
 
   if (dnsError) {
@@ -78,19 +79,11 @@ export async function POST(request: Request) {
     return error("Erro interno ao consultar o dispositivo.", 500);
   }
 
-  if (!list.data) {
-    try {
-      const allowed = await partnerCodeCanAcceptDevice(code, mac);
-      if (!allowed) {
-        return NextResponse.json(
-          { status: "error", message: PLAN_LIMIT_MESSAGE, limit_reached: true, dns_id: dns.id },
-          { status: 403, headers: { "cache-control": "no-store" } },
-        );
-      }
-    } catch (planError) {
-      console.error("[handshake] falha ao validar o plano", planError);
-      return error("Erro interno ao consultar o servidor.", 500);
-    }
+  if (!list.data && dns.limit_reached) {
+    return NextResponse.json(
+      { status: "error", message: PLAN_LIMIT_MESSAGE, limit_reached: true, dns_id: dns.id },
+      { status: 403, headers: { "cache-control": "no-store" } },
+    );
   }
 
   return NextResponse.json(

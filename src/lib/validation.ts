@@ -61,9 +61,19 @@ export const devicePinSchema = z.object({
   pin: z.string().trim().regex(/^[0-9]{4}$/, "PIN deve conter 4 dígitos"),
 });
 
+/** Aceita string ou número. 9 dígitos antigos viram os 6 primeiros, como no banco. */
+function partnerCodeInput(message: string) {
+  return z
+    .coerce.string()
+    .trim()
+    .transform((value) => value.replace(/\D/g, ""))
+    .refine((value) => value.length === 6 || value.length === 9, message)
+    .transform((value) => value.slice(0, 6));
+}
+
 export const deviceActivateSchema = z.object({
   mac: deviceIdSchema,
-  code: z.string().trim().regex(/^[0-9]{9}$/, "Dados de acesso incorretos"),
+  code: partnerCodeInput("Dados de acesso incorretos"),
   username: optionalCredential,
   password: optionalCredential,
 });
@@ -202,10 +212,7 @@ export const appUserSchema = z
   });
 
 export const handshakeSchema = z.object({
-  code: z
-    .string()
-    .trim()
-    .regex(/^[0-9]{9}$/, "code deve conter exatamente 9 dígitos"),
+  code: partnerCodeInput("code deve conter exatamente 6 dígitos"),
   mac: macAddressSchema,
 });
 

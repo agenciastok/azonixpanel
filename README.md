@@ -30,7 +30,7 @@ A `service_role` key ignora RLS e **nunca** pode ser prefixada com `NEXT_PUBLIC_
 A migration fica em `supabase/migrations/20261002120000_init_ott_schema.sql`. Aplique com a CLI
 (`supabase db push`) ou colando o conteúdo no SQL Editor do Supabase.
 
-- **`dns_servers`** — servidores parceiros. O `partner_code` de 9 dígitos é gerado por um trigger
+- **`dns_servers`** — servidores parceiros. O `partner_code` de 6 dígitos é gerado por um trigger
   no Postgres (`slimflix_private.generate_partner_code`), que repete o sorteio até achar um código
   livre. Gerar no banco, e não na aplicação, elimina a corrida entre dois cadastros simultâneos.
 - **`app_users`** — dispositivos vinculados a uma DNS, com as credenciais do servidor parceiro.
@@ -47,7 +47,7 @@ fecha a Data API: todo acesso passa pelo backend usando a `service_role` key.
 Único endpoint consumido pelo aplicativo.
 
 ```json
-{ "code": "842682506", "mac": "EE:9E:C1:11:E0:BE" }
+{ "code": "842682", "mac": "EE:9E:C1:11:E0:BE" }
 ```
 
 Resposta `200` com o dispositivo já liberado:
@@ -101,7 +101,7 @@ supabase/migrations/
 
 ## Pendências conhecidas
 
-- O handshake não tem rate limiting. Em produção, um código de 9 dígitos é enumerável por força
+- O handshake não tem rate limiting. Em produção, um código de 6 dígitos é enumerável por força
   bruta: coloque um WAF/rate limit na frente da rota antes de abrir ao público.
 - As senhas do servidor parceiro são armazenadas em texto plano porque o app precisa recebê-las
   para autenticar no painel do parceiro. Restrinja o acesso ao banco e ao painel.

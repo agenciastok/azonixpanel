@@ -13,4 +13,4 @@ export async function partnerCodeCanAcceptDevice(code: string, mac: string): Pro
 }
 
 export const PLAN_LIMIT_MESSAGE =
-  "Limite de aparelhos deste plano foi atingido. Troque o plano no painel para liberar novos logins.";
+  "O limite de aparelhos desta lista foi atingido.";
