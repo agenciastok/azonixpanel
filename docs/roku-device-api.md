@@ -22,7 +22,7 @@ Não há migration. `lists.mac_address` continua FK para `device_macs`.
 | Ambiente | URL | Banco |
 | --- | --- | --- |
 | Produção | `https://slimplaypanel.vercel.app` | Supabase `amafwztxovvpghwqofmf` |
-| Homologação (Preview da branch `panel`) | ver seção Deploy | **O mesmo projeto Supabase** — Preview e Production compartilham env |
+| Homologação (Preview `panel`) | `https://slimplaypanel-git-panel-slimplay.vercel.app` | **O mesmo projeto Supabase** — Preview e Production compartilham env |
 
 O app Roku **não** recebe `service_role`, `AUTH_SECRET` nem senha de admin. Só chama HTTPS público.
 
@@ -135,6 +135,17 @@ Um body com `platform: "roku"` **nunca** cai nesse fluxo.
 npm test
 npm run typecheck
 ```
+
+## Resultado do POST real (homologação)
+
+Identificador de teste (não é aparelho de cliente): `slimplayhomologrokutest000000001`
+
+```
+POST https://slimplaypanel-git-panel-slimplay.vercel.app/api/devices/ping
+→ 200 {"ok":true,"platform":"roku","device_status":"unknown",...,"credentials_available":false}
+```
+
+Nenhuma linha `roku:` foi criada no banco. Produção (`slimplaypanel.vercel.app`) permanece no commit anterior e ainda não tem este contrato.
 
 ## Deploy / rollback
 
