@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { PANEL_PLAN_VALUES } from "@/lib/plans";
+import { rokuStorageKey } from "@/lib/roku-id";
 
 const MAC_SEPARATED = /^([0-9a-f]{2}[:-]){5}[0-9a-f]{2}$/i;
 const MAC_HEX = /^[0-9a-f]{12}$/i;
@@ -39,7 +40,14 @@ const optionalCredential = z
   .optional()
   .transform((value) => (value ? value : undefined));
 
-export const devicePingSchema = z.object({
+const rokuChannelClientIdSchema = z
+  .string()
+  .trim()
+  .transform((value) => rokuStorageKey(value))
+  .refine((value): value is string => value != null, "Identificador Roku inválido");
+
+export const androidPingSchema = z.object({
+  platform: z.literal("android").optional(),
   mac: deviceIdSchema,
   device_key: z
     .string()
@@ -47,6 +55,33 @@ export const devicePingSchema = z.object({
     .regex(/^[0-9]{6}$/, "Chave do dispositivo inválida")
     .optional(),
 });
+
+export const rokuPingSchema = z.object({
+  platform: z.literal("roku"),
+  platform_device_id: rokuChannelClientIdSchema,
+  device_model: z.string().trim().max(80).optional(),
+  app_version: z.string().trim().max(40).optional(),
+});
+
+/** @deprecated Use parseDevicePing. Mantido para o contrato Android legado. */
+export const devicePingSchema = androidPingSchema;
+
+export type AndroidPingInput = z.infer<typeof androidPingSchema>;
+export type RokuPingInput = z.infer<typeof rokuPingSchema>;
+export type DevicePingInput =
+  | { kind: "android"; data: AndroidPingInput }
+  | { kind: "roku"; data: RokuPingInput };
+
+export function parseDevicePing(body: unknown): { ok: true; value: DevicePingInput } | { ok: false; error: string } {
+  if (body && typeof body === "object" && "platform" in body && (body as { platform?: unknown }).platform === "roku") {
+    const parsed = rokuPingSchema.safeParse(body);
+    if (!parsed.success) return { ok: false, error: firstIssue(parsed.error) };
+    return { ok: true, value: { kind: "roku", data: parsed.data } };
+  }
+  const parsed = androidPingSchema.safeParse(body);
+  if (!parsed.success) return { ok: false, error: "Identificador do dispositivo inválido" };
+  return { ok: true, value: { kind: "android", data: parsed.data } };
+}
 
 export const deviceDeleteListSchema = z.object({
   mac: deviceIdSchema,
