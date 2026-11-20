@@ -35,8 +35,8 @@ export function rokuStorageKey(channelClientId: string): string | null {
   return key;
 }
 
-export function isRokuStorageKey(value: string): boolean {
-  if (!value.startsWith(ROKU_ID_PREFIX) || value.length > ROKU_STORAGE_KEY_MAX) return false;
+export function isRokuStorageKey(value: string | null | undefined): value is string {
+  if (!value || !value.startsWith(ROKU_ID_PREFIX) || value.length > ROKU_STORAGE_KEY_MAX) return false;
   const id = value.slice(ROKU_ID_PREFIX.length);
   return ROKU_ID_32.test(id) && `${ROKU_ID_PREFIX}${id}` === value;
 }

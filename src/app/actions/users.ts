@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import { getSession, isAdmin } from "@/lib/auth";
+import { resolvePanelMac } from "@/lib/roku-store";
 import { supabaseAdmin } from "@/lib/supabase";
 import type { ActionResult } from "@/lib/types";
 import { appUserSchema, firstIssue } from "@/lib/validation";
@@ -90,7 +91,7 @@ export async function createAppUser(input: unknown): Promise<ActionResult> {
   const parsed = appUserSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: firstIssue(parsed.error) };
 
-  const data = parsed.data;
+  const data = { ...parsed.data, mac_address: await resolvePanelMac(parsed.data.mac_address) };
   const mac = await ensureMac(data.mac_address, data);
   if (!mac.ok) return mac;
 
@@ -117,7 +118,7 @@ export async function updateAppUser(
   const parsed = appUserSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: firstIssue(parsed.error) };
 
-  const data = parsed.data;
+  const data = { ...parsed.data, mac_address: await resolvePanelMac(parsed.data.mac_address) };
   const supabase = supabaseAdmin();
   const updated = await supabase
     .from("device_macs")

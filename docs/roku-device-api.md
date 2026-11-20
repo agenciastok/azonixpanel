@@ -1,39 +1,41 @@
-# API de dispositivos Roku — contrato de homologação
+# Slim Play — Roku: identidade determinística
 
-Etapa segura: o Roku se identifica no `POST /api/devices/ping` sem MAC fictício, sem cadastro automático e sem credenciais.
+MAC virtual e Device Key são **derivados** do `GetChannelClientId()`, não gerados aleatoriamente. Desinstalar, reinstalar ou atualizar o canal não troca os códigos e não cria cadastro no ping.
 
-Não promover para produção até o cadastro autorizado existir. Os 226 Androids não são migrados.
+## Funções
 
-## Identificador
+`deriveDisplayMac(platform, platformDeviceId)` e `deriveDeviceKey(platform, platformDeviceId)` em `src/lib/roku-codes.ts`.
 
-| Item | Valor |
-| --- | --- |
-| API Roku | `GetChannelClientId()` — alfanumérico de **32 caracteres** |
-| Não usar | `GetRandomUUID()` (UUID 36 chars com hífens) |
-| Campo JSON | `platform_device_id` (sem prefixo) |
-| Chave no banco | `roku:` + 32 chars minúsculos = **37** ≤ 64 |
-| Extra | UUID com hífens, se enviado, é reduzido aos 32 hex. Não é o formato oficial. |
-| Recusados | vazio, zeros, MAC, prefixo `roku:`, tamanho ≠ 32, caracteres fora de `[0-9a-z]` |
+- HMAC-SHA256 v1, com chaves de domínio distintas (`slimplay.v1.display-mac` e `slimplay.v1.device-key`).
+- Entrada canônica: plataforma `roku` + 32 caracteres minúsculos (hífens de UUID, se vierem, são removidos).
+- MAC: 6 bytes, bit unicast + locally administered, formato `XX:XX:XX:XX:XX:XX`.
+- Device Key: seis dígitos, zeros à esquerda preservados. **Não** é único no banco e **não** autentica.
 
-Não há migration. `lists.mac_address` continua FK para `device_macs`.
+Identidade interna permanece `roku:<id>`. Os códigos visíveis não substituem essa PK.
 
-## Ambiente
+Domínio HMAC **v1 é congelado**. Trocar a fórmula mudaria todos os códigos nas TVs.
 
-| Ambiente | URL | Banco |
-| --- | --- | --- |
-| Produção | `https://slimplaypanel.vercel.app` | Supabase `amafwztxovvpghwqofmf` |
-| Homologação (Preview `panel`) | `https://slimplaypanel-git-panel-slimplay.vercel.app` | **O mesmo projeto Supabase** — Preview e Production compartilham env |
+## Diagnóstico do painel
 
-O app Roku **não** recebe `service_role`, `AUTH_SECRET` nem senha de admin. Só chama HTTPS público.
+O site **não** autentica com MAC + Device Key. Admin adiciona `lists` ligadas a `device_macs.mac_address`. No Roku isso é a chave interna; o MAC virtual é resolvido para ela depois do cadastro (ou pelo recálculo determinístico das linhas `roku:`).
 
-Roku no ping: apenas `SELECT` em `device_macs`. Sem INSERT, UPDATE ou DELETE. `unknown` não cria linha e **não** inicia trial.
+Quem conhece só MAC + Device Key **não** recebe playlist. Ações sensíveis exigem login na TV (código de parceria + usuário/senha) ou sessão HMAC.
 
-## Requisição Roku
+## Sideload vs canal publicado
 
-```http
-POST /api/devices/ping
-Content-Type: application/json
+`GetChannelClientId()` é por canal. Sideload e canal da loja costumam ser IDs **diferentes** → códigos e PK diferentes. Não há migração automática. Se o mesmo aparelho mudar de ID ao publicar, o suporte religa a lista no cadastro autorizado (a linha antiga permanece; trial/licença dela não são copiados). Alias `old → new` pode ser adicionado depois, sem apagar Android.
 
+## Contratos
+
+Preview: `https://slimplaypanel-git-panel-slimplay.vercel.app`  
+Produção: `https://slimplaypanel.vercel.app` (não promover automaticamente)  
+Banco compartilhado. `ROKU_WRITES_ENABLED` permanece `false` no Preview.
+
+### `POST /api/devices/ping`
+
+Sem autenticação. Sem INSERT. Sem trial. Sem playlist.
+
+```json
 {
   "platform": "roku",
   "platform_device_id": "abcdefghijklmnopqrstuvwxyz123456",
@@ -42,13 +44,7 @@ Content-Type: application/json
 }
 ```
 
-`mac` e `device_key` não são exigidos e não autenticam.
-
-## Respostas Roku
-
-### 200 unknown
-
-Aparelho ainda não cadastrado. Nenhum write.
+**200 desconhecido**
 
 ```json
 {
@@ -60,93 +56,45 @@ Aparelho ainda não cadastrado. Nenhum write.
   "access": null,
   "days_remaining": null,
   "valid_until": null,
-  "credentials_available": false
+  "credentials_available": false,
+  "display_mac": "46:99:AF:03:2D:61",
+  "device_key": "826310",
+  "message": "Aparelho ainda não cadastrado."
 }
 ```
 
-### 200 registered
+`display_mac` e `device_key` são públicos e estáveis. Resposta Android **não** ganha esses campos.
 
-Linha `roku:<id>` existe e a licença passa. Sem user, senha, URL, lists ou PIN.
+### `POST /api/devices/roku/register`
 
-```json
-{
-  "ok": true,
-  "platform": "roku",
-  "device_status": "registered",
-  "registered": true,
-  "blocked": false,
-  "access": "partner",
-  "days_remaining": null,
-  "valid_until": null,
-  "credentials_available": true
-}
-```
+Login **na TV**: `code` + `username` + `password`. Só grava se `ROKU_WRITES_ENABLED=true`.
 
-`access`: `partner` | `activated` | `trial`. `credentials_available` só indica que há playlist no servidor.
+Localiza ou cria **um** `device_macs` com PK `roku:<id>`. Não altera `created_at`, `expires_at` nem `is_activated` se a linha já existe. Colisão de `display_mac` com outro cadastro → **409**.
 
-### 200 blocked
+| HTTP | Quando |
+| --- | --- |
+| 200 | cadastrado; códigos derivados + `session_token` |
+| 400 | JSON/id inválido |
+| 401 | código/user/senha/DNS inválidos |
+| 403 | `limit_reached` |
+| 409 | colisão de MAC virtual |
+| 429 | > 8 tentativas / 15 min |
+| 503 | escrita desligada |
 
-```json
-{
-  "ok": true,
-  "platform": "roku",
-  "device_status": "blocked",
-  "registered": true,
-  "blocked": true,
-  "access": "expired",
-  "days_remaining": null,
-  "valid_until": null,
-  "credentials_available": false
-}
-```
+### `POST /api/devices/roku/identity`
 
-### 400 invalid
+`Authorization: Bearer <session_token>`. Códigos derivados de novo (iguais ao ping). Sem playlist, sem novo token.
 
-```json
-{
-  "ok": false,
-  "platform": "roku",
-  "device_status": "invalid",
-  "message": "Identificador Roku inválido"
-}
-```
+## Abuso
 
-### Outros HTTP
-
-| Status | Quando | Corpo típico |
-| --- | --- | --- |
-| 400 | JSON quebrado (mesmo parser do Android) | `{ "registered": false, "message": "JSON inválido" }` |
-| 500 | falha interna | `{ "registered": false, "message": "Erro interno" }` |
-
-## Android (legado, preservado)
-
-```http
-POST /api/devices/ping
-{ "mac": "EE:9E:C1:11:E0:BE", "device_key": "123456" }
-```
-
-Também aceita UUID persistente no campo `mac` (fallback quando o Android não expõe hardware address). Nesse caso a API **continua** normalizando para `AA:BB:CC:DD:EE:FF` como antes, para não quebrar clientes antigos. MAC/UUID desconhecido ainda cria `device_macs` e inicia trial de 7 dias. Resposta antiga com `lists` e credenciais.
-
-Um body com `platform: "roku"` **nunca** cai nesse fluxo.
-
-## Testes
-
-```bash
-npm test
-npm run typecheck
-```
-
-## Resultado do POST real (homologação)
-
-Identificador de teste (não é aparelho de cliente): `slimplayhomologrokutest000000001`
-
-```
-POST https://slimplaypanel-git-panel-slimplay.vercel.app/api/devices/ping
-→ 200 {"ok":true,"platform":"roku","device_status":"unknown",...,"credentials_available":false}
-```
-
-Nenhuma linha `roku:` foi criada no banco. Produção (`slimplaypanel.vercel.app`) permanece no commit anterior e ainda não tem este contrato.
+- Ping Roku: só `SELECT` + hash. Não cria linha.
+- Register: credencial de parceiro, limite, rate limit, env de escrita.
+- MAC virtual unique em `roku_devices`; trigger contra MAC Android.
+- Device Key de 6 dígitos não é senha.
 
 ## Deploy / rollback
 
-Preview: push da branch `panel` (não promover Production). Rollback: reverter o deploy Preview. Sem migration, o banco não muda por causa do ping Roku.
+1. `npm test` e `npm run typecheck`
+2. Preview sem `ROKU_WRITES_ENABLED` — ping já mostra códigos; register 503
+3. Não promover Production automaticamente
+4. Rollback: revert do deploy. Tabela `roku_devices` vazia não afeta Android

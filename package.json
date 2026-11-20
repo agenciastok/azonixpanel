@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/lib/roku-id.test.ts src/lib/device-ping.test.ts"
+    "test": "tsx --test src/lib/roku-id.test.ts src/lib/roku-codes.test.ts src/lib/device-ping.test.ts src/lib/virtual-mac.test.ts src/lib/roku-register.test.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.117.2",

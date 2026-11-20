@@ -3,6 +3,7 @@ import test from "node:test";
 
 import type { DeviceRecord, LinkedDns } from "@/lib/device-access";
 import { handleDevicePing, rokuPingHasSecrets, type PingLookup } from "@/lib/device-ping";
+import { deriveRokuPublicCodes } from "@/lib/roku-codes";
 import { parseDevicePing } from "@/lib/validation";
 import { rokuStorageKey } from "@/lib/roku-id";
 
@@ -83,6 +84,7 @@ test("Android com MAC desconhecido cria cadastro e inicia trial", async () => {
   assert.equal(result.body.registered, true);
   assert.equal(result.body.access, "trial");
   assert.ok("lists" in result.body);
+  assert.equal(result.body.display_mac, undefined);
 });
 
 test("Android com UUID de fallback continua normalizando para MAC", async () => {
@@ -123,11 +125,16 @@ test("Roku válido desconhecido não insere e não devolve segredo", async () =>
     handleDevicePing(parsed.value, lookup),
     handleDevicePing(parsed.value, lookup),
   ]);
+  const codes = deriveRokuPublicCodes(ROKU_ID)!;
   assert.equal(first.body.device_status, "unknown");
   assert.equal(second.body.device_status, "unknown");
   assert.equal(first.writes.inserted, false);
   assert.deepEqual(lookup.inserts, []);
   assert.equal(rokuPingHasSecrets(first.body), false);
+  assert.equal(first.body.display_mac, codes.displayMac);
+  assert.equal(first.body.device_key, codes.deviceKey);
+  assert.equal(second.body.display_mac, first.body.display_mac);
+  assert.equal(first.body.username, undefined);
 });
 
 test("Roku registrado não devolve playlist nem PIN", async () => {
@@ -154,6 +161,8 @@ test("Roku registrado não devolve playlist nem PIN", async () => {
   assert.equal(result.body.device_status, "registered");
   assert.equal(result.body.access, "partner");
   assert.equal(result.body.credentials_available, true);
+  assert.equal(result.body.display_mac, deriveRokuPublicCodes(ROKU_ID)!.displayMac);
+  assert.equal(result.body.device_key, deriveRokuPublicCodes(ROKU_ID)!.deviceKey);
   assert.equal(rokuPingHasSecrets(result.body), false);
   assert.equal(result.body.username, undefined);
   assert.equal(result.body.password, undefined);

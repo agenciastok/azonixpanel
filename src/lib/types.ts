@@ -49,6 +49,7 @@ export type AppUser = {
   list_id: number | null;
   dns_id: number | null;
   mac_address: string;
+  display_mac: string | null;
   device_key: string | null;
   username: string;
   password: string;
@@ -149,6 +150,36 @@ export type Database = {
           device_key?: string | null;
         };
         Relationships: [];
+      };
+      roku_devices: {
+        Row: {
+          storage_key: string;
+          display_mac: string;
+          created_at: string;
+          device_model: string | null;
+          app_version: string | null;
+        };
+        Insert: {
+          storage_key: string;
+          display_mac: string;
+          device_model?: string | null;
+          app_version?: string | null;
+        };
+        Update: {
+          storage_key?: string;
+          display_mac?: string;
+          device_model?: string | null;
+          app_version?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "roku_devices_storage_key_fkey";
+            columns: ["storage_key"];
+            isOneToOne: true;
+            referencedRelation: "device_macs";
+            referencedColumns: ["mac_address"];
+          },
+        ];
       };
       lists: {
         Row: {

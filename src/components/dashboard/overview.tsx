@@ -168,7 +168,9 @@ export function DashboardOverview({ stats, session }: { stats: DashboardStats; s
               ) : (
                 stats.recent.map((user) => (
                   <tr key={`${user.mac_address}-${user.list_id ?? "p"}`} className="hover:bg-panel-raised/60">
-                    <td className="px-5 py-3.5 font-mono text-xs text-zinc-300">{user.mac_address}</td>
+                    <td className="px-5 py-3.5 font-mono text-xs text-zinc-300">
+                      {user.display_mac ?? user.mac_address}
+                    </td>
                     <td className="px-5 py-3.5 text-zinc-300">
                       {user.dns_id == null ? "—" : `${user.dns_id} - ${user.dns_servers?.title ?? "DNS"}`}
                     </td>

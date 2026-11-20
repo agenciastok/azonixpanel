@@ -102,7 +102,7 @@ export function UsersManager({
     setEditing(user);
     setForm({
       dns_id: user.dns_id == null ? "" : String(user.dns_id),
-      mac_address: user.mac_address,
+      mac_address: user.display_mac ?? user.mac_address,
       device_key: user.device_key ?? "",
       username: user.username,
       password: user.password,
@@ -252,7 +252,12 @@ export function UsersManager({
                       </span>
                     )}
                   </td>
-                  <td className="px-5 py-4 font-mono text-xs text-zinc-300">{user.mac_address}</td>
+                  <td className="px-5 py-4 font-mono text-xs text-zinc-300">
+                    {user.display_mac ?? user.mac_address}
+                    {user.display_mac ? (
+                      <span className="mt-0.5 block text-[10px] uppercase tracking-wide text-zinc-500">Roku</span>
+                    ) : null}
+                  </td>
                   <td className="px-5 py-4 font-mono text-xs text-zinc-300">{user.device_key ?? "—"}</td>
                   <td className="px-5 py-4 text-zinc-300">{listKind(user)}</td>
                   <td className="max-w-40 truncate px-5 py-4 text-zinc-300" title={user.playlist_name ?? user.m3u_url ?? ""}>
@@ -332,7 +337,7 @@ export function UsersManager({
           </Field>
 
           <div className="grid grid-cols-2 gap-4">
-            <Field label="Endereço MAC" hint="Formato AA:BB:CC:DD:EE:FF.">
+            <Field label="Endereço MAC" hint="Android: MAC real. Roku: MAC virtual derivado do aparelho (não aleatório).">
               <Input
                 value={form.mac_address}
                 onChange={(e) => setForm({ ...form, mac_address: e.target.value })}

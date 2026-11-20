@@ -83,7 +83,23 @@ export async function dnsServersByHost(): Promise<Map<string, LinkedDns>> {
 /** Primeira abertura: grava o MAC e a chave de 6 dígitos. O teste conta a partir deste created_at. */
 export async function registerPending(mac: string, deviceKey?: string): Promise<void> {
   if (isRokuStorageKey(mac)) {
+    const existing = await supabaseAdmin()
+      .from("device_macs")
+      .select("mac_address")
+      .eq("mac_address", mac)
+      .maybeSingle();
+    if (existing.error) throw existing.error;
+    if (existing.data) return;
     throw new Error("Cadastro automático não é permitido para identificador Roku.");
+  }
+  const reserved = await supabaseAdmin()
+    .from("roku_devices")
+    .select("storage_key")
+    .eq("display_mac", mac)
+    .maybeSingle();
+  if (reserved.error) throw reserved.error;
+  if (reserved.data) {
+    throw new Error("Este MAC virtual pertence a um aparelho Roku.");
   }
   const key = normalizeDeviceKey(deviceKey);
   const row: { mac_address: string; device_key?: string } = { mac_address: mac };

@@ -6,6 +6,7 @@ import {
   type DeviceRecord,
   type LinkedDns,
 } from "@/lib/device-access";
+import { deriveRokuPublicCodes } from "@/lib/roku-codes";
 import type { DevicePingInput } from "@/lib/validation";
 
 export type DeviceStatus = "unknown" | "registered" | "blocked" | "invalid";
@@ -38,7 +39,13 @@ export function rokuPingHasSecrets(body: Record<string, unknown>): boolean {
   });
 }
 
-function rokuStatusBody(device: DeviceRecord | null, now = Date.now()): Record<string, unknown> {
+function rokuStatusBody(storageKey: string, device: DeviceRecord | null, now = Date.now()): Record<string, unknown> {
+  const codes = deriveRokuPublicCodes(storageKey);
+  const publicCodes = {
+    display_mac: codes?.displayMac ?? null,
+    device_key: codes?.deviceKey ?? null,
+  };
+
   if (!device) {
     return {
       ok: true,
@@ -50,6 +57,8 @@ function rokuStatusBody(device: DeviceRecord | null, now = Date.now()): Record<s
       days_remaining: null,
       valid_until: null,
       credentials_available: false,
+      message: "Aparelho ainda não cadastrado.",
+      ...publicCodes,
     };
   }
 
@@ -67,6 +76,10 @@ function rokuStatusBody(device: DeviceRecord | null, now = Date.now()): Record<s
     days_remaining: decision.days_remaining,
     valid_until: decision.valid_until,
     credentials_available: Boolean(credentials) && !decision.blocked,
+    message: decision.blocked
+      ? "Este aparelho está bloqueado. Fale com o suporte."
+      : "Aparelho identificado. Use os códigos no atendimento.",
+    ...publicCodes,
   };
 }
 
@@ -134,7 +147,7 @@ export async function handleDevicePing(input: DevicePingInput, lookup: PingLooku
   if (input.kind === "roku") {
     const storageKey = input.data.platform_device_id;
     const device = await lookup.findDevice(storageKey);
-    const body = rokuStatusBody(device, now);
+    const body = rokuStatusBody(storageKey, device, now);
     return { status: 200, body, writes: { inserted: false, updatedKey: false } };
   }
 

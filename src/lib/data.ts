@@ -3,6 +3,8 @@ import "server-only";
 import { isDnsEffectivelyActive } from "@/lib/access";
 import { isAdmin } from "@/lib/auth";
 import { isPanelPlan } from "@/lib/plans";
+import { deriveRokuPublicCodes } from "@/lib/roku-codes";
+import { isRokuStorageKey } from "@/lib/roku-id";
 import { supabaseAdmin } from "@/lib/supabase";
 import type {
   AppUserWithDns,
@@ -130,11 +132,28 @@ function oneDns(value: ListRow["dns_servers"]): AppUserWithDns["dns_servers"] {
   return Array.isArray(value) ? (value[0] ?? null) : (value ?? null);
 }
 
+function withRokuCodes(
+  row: AppUserWithDns,
+  storageKey: string,
+  displayByKey: Map<string, string>,
+): AppUserWithDns {
+  if (!isRokuStorageKey(storageKey)) {
+    return { ...row, display_mac: displayByKey.get(storageKey) ?? null };
+  }
+  const codes = deriveRokuPublicCodes(storageKey);
+  return {
+    ...row,
+    display_mac: codes?.displayMac ?? displayByKey.get(storageKey) ?? null,
+    device_key: codes?.deviceKey ?? row.device_key,
+  };
+}
+
 function toUserRow(account: DeviceRow, list: ListRow | null): AppUserWithDns {
   return {
     list_id: list?.id ?? null,
     dns_id: list?.dns_id ?? null,
     mac_address: account.mac_address,
+    display_mac: null,
     device_key: account.device_key,
     username: list?.username ?? "",
     password: list?.password ?? "",
@@ -174,20 +193,28 @@ export async function listAppUsers(session: SessionUser, limit = 20): Promise<Ap
   const lists = await listsQuery;
   if (lists.error) throw new Error(`Falha ao carregar listas: ${lists.error.message}`);
 
+  const accountMacs = (accounts.data ?? []).map((row) => row.mac_address);
+  const displayByKey = new Map<string, string>();
+  if (accountMacs.length > 0) {
+    const roku = await supabase.from("roku_devices").select("storage_key, display_mac").in("storage_key", accountMacs);
+    if (roku.error) throw new Error(`Falha ao carregar códigos Roku: ${roku.error.message}`);
+    for (const row of roku.data ?? []) displayByKey.set(row.storage_key, row.display_mac);
+  }
+
   const byMac = new Map((accounts.data ?? []).map((row) => [row.mac_address, row as DeviceRow]));
   const rows: AppUserWithDns[] = [];
 
   for (const list of (lists.data ?? []) as ListRow[]) {
     const account = byMac.get(list.mac_address);
     if (!account) continue;
-    rows.push(toUserRow(account, list));
+    rows.push(withRokuCodes(toUserRow(account, list), account.mac_address, displayByKey));
   }
 
   if (isAdmin(session)) {
     const listed = new Set(rows.map((row) => row.mac_address));
     for (const account of (accounts.data ?? []) as DeviceRow[]) {
       if (listed.has(account.mac_address)) continue;
-      rows.push(toUserRow(account, null));
+      rows.push(withRokuCodes(toUserRow(account, null), account.mac_address, displayByKey));
     }
   }
 

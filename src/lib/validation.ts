@@ -113,6 +113,16 @@ export const deviceActivateSchema = z.object({
   password: optionalCredential,
 });
 
+export const rokuRegisterSchema = z.object({
+  platform: z.literal("roku"),
+  platform_device_id: rokuChannelClientIdSchema,
+  code: partnerCodeInput("Dados de acesso incorretos"),
+  username: optionalCredential,
+  password: optionalCredential,
+  device_model: z.string().trim().max(80).optional(),
+  app_version: z.string().trim().max(40).optional(),
+});
+
 /**
  * Normaliza para `XX:XX:XX:XX:XX:XX`.
  * Um UUID contribui com os primeiros 12 caracteres hexadecimais.

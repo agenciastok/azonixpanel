@@ -31,4 +31,8 @@ export const env = {
   get appUrl() {
     return resolveAppUrl();
   },
+  /** Writes de cadastro Roku. Falso no Preview compartilhado com produção. */
+  get rokuWritesEnabled() {
+    return process.env.ROKU_WRITES_ENABLED === "true";
+  },
 };
