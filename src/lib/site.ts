@@ -1,5 +1,5 @@
 /** Domínio canônico de produção na Vercel. */
-export const PRODUCTION_URL = "https://slimplaypanel.vercel.app";
+export const PRODUCTION_URL = "https://azonixpanel.vercel.app";
 
 export function resolveAppUrl(): string {
   const explicit = process.env.APP_URL ?? process.env.NEXT_PUBLIC_APP_URL;

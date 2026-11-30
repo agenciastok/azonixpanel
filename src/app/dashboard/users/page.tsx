@@ -12,7 +12,7 @@ export default async function UsersPage() {
   } catch (error) {
     const message = error instanceof Error ? error.message : "Não foi possível carregar as listas.";
     return (
-      <p className="rounded-lg border border-red-900/60 bg-red-950/40 px-4 py-3 text-sm text-red-300">
+      <p className="rounded-lg border border-green-900/60 bg-green-950/40 px-4 py-3 text-sm text-green-300">
         {message}
       </p>
     );

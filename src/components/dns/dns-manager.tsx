@@ -250,7 +250,7 @@ export function DnsManager({
                   type="checkbox"
                   checked={form.status}
                   onChange={(e) => setForm({ ...form, status: e.target.checked })}
-                  className="size-4 accent-red-600"
+                  className="size-4 accent-green-600"
                 />
                 <span className="text-sm text-zinc-300">
                   DNS ativa
@@ -297,7 +297,7 @@ function PartnerCode({ code }: { code: string | null }) {
       type="button"
       onClick={copy}
       title="Copiar código"
-      className="group inline-flex items-center gap-2 rounded-md bg-accent/10 px-2.5 py-1 font-mono text-sm tracking-widest text-red-300 transition-colors hover:bg-accent/20"
+      className="group inline-flex items-center gap-2 rounded-md bg-accent/10 px-2.5 py-1 font-mono text-sm tracking-widest text-green-300 transition-colors hover:bg-accent/20"
     >
       {value}
       {copied ? (
@@ -313,7 +313,7 @@ function StatusBadge({ active }: { active: boolean }) {
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${
-        active ? "bg-accent/15 text-red-300" : "bg-zinc-500/10 text-zinc-500"
+        active ? "bg-accent/15 text-green-300" : "bg-zinc-500/10 text-zinc-500"
       }`}
     >
       <span className={`size-1.5 rounded-full ${active ? "bg-accent" : "bg-zinc-500"}`} />

@@ -216,7 +216,7 @@ export function AccountsManager({ accounts }: { accounts: PanelUser[] }) {
                     <td className="px-5 py-4">
                       <span
                         className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${
-                          active ? "bg-accent/15 text-red-300" : "bg-zinc-500/10 text-zinc-500"
+                          active ? "bg-accent/15 text-green-300" : "bg-zinc-500/10 text-zinc-500"
                         }`}
                       >
                         {active ? "Ativo" : "Inativo"}
@@ -283,7 +283,7 @@ export function AccountsManager({ accounts }: { accounts: PanelUser[] }) {
                           dns: form.dns.filter((_, current) => current !== index),
                         })
                       }
-                      className="text-xs text-zinc-500 hover:text-red-300"
+                      className="text-xs text-zinc-500 hover:text-green-300"
                     >
                       Remover
                     </button>

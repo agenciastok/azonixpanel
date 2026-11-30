@@ -14,7 +14,7 @@ export function IconButton({
       aria-label={label}
       className={`rounded-md p-2 text-zinc-500 transition-colors disabled:opacity-40 ${
         danger
-          ? "hover:bg-red-500/10 hover:text-red-400"
+          ? "hover:bg-green-500/10 hover:text-green-400"
           : "hover:bg-panel-raised hover:text-zinc-200"
       }`}
     >

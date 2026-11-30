@@ -1,4 +1,4 @@
-# SlimFlix — Painel OTT/IPTV
+# Azonix — Painel OTT/IPTV
 
 Backend e painel administrativo para um ecossistema de app OTT/IPTV, com Next.js (App Router),
 Tailwind CSS, Lucide Icons e Supabase (PostgreSQL).
@@ -7,7 +7,7 @@ O app de TV/mobile nunca fala direto com o Supabase: ele consome apenas o endpoi
 
 ## Configuração
 
-Produção: [https://slimplaypanel.vercel.app](https://slimplaypanel.vercel.app)
+Produção: [https://azonixpanel.vercel.app](https://azonixpanel.vercel.app)
 
 ```bash
 npm install
@@ -17,7 +17,7 @@ npm run dev
 
 | Variável | Onde encontrar |
 | --- | --- |
-| `APP_URL` / `NEXT_PUBLIC_APP_URL` | URL pública do painel. Produção: `https://slimplaypanel.vercel.app` |
+| `APP_URL` / `NEXT_PUBLIC_APP_URL` | URL pública do painel. Produção: `https://azonixpanel.vercel.app` |
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase → Project Settings → Data API |
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabase → Project Settings → API Keys → `service_role` |
 | `ADMIN_PASSWORD` | Senha única de acesso ao painel, definida por você |

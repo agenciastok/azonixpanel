@@ -6,7 +6,8 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL(resolveAppUrl()),
-  title: "SlimPlay — Painel",
+  title: "Azonix — Painel",
+  icons: { icon: "/azonix-logo.png" },
   description: "Gerenciamento de servidores DNS parceiros e dispositivos do app OTT/IPTV.",
   alternates: {
     canonical: "/",

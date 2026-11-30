@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { Lock, Tv } from "lucide-react";
+import { Lock } from "lucide-react";
 
 import { login } from "@/app/actions/auth";
 import { Field, FormError, Input, PrimaryButton } from "@/components/ui/form";
@@ -13,10 +13,7 @@ export default function LoginPage() {
     <div className="grid min-h-screen place-items-center px-4">
       <div className="w-full max-w-sm rounded-xl border border-edge bg-panel p-8">
         <div className="mb-6 flex flex-col items-center text-center">
-          <span className="mb-3 grid size-12 place-items-center rounded-xl bg-accent/15 text-accent">
-            <Tv className="size-6" />
-          </span>
-          <h1 className="text-lg font-semibold text-white">SlimPlay</h1>
+          <img src="/azonix-logo.png" alt="Azonix" className="mb-3 h-auto w-full max-w-[240px]" />
           <p className="text-sm text-zinc-500">Entre com o e-mail e a senha do seu acesso</p>
         </div>
 

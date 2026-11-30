@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, LogOut, Server, Tv, UserPlus, Users } from "lucide-react";
+import { LayoutDashboard, LogOut, Server, UserPlus, Users } from "lucide-react";
 
 import { logout } from "@/app/actions/auth";
 import type { SessionUser } from "@/lib/types";
@@ -20,14 +20,9 @@ export function Sidebar({ session }: { session: SessionUser }) {
 
   return (
     <aside className="flex w-64 shrink-0 flex-col border-r border-edge bg-panel">
-      <div className="flex items-center gap-3 border-b border-edge px-6 py-5">
-        <span className="grid size-9 place-items-center rounded-lg bg-accent/15 text-accent">
-          <Tv className="size-5" />
-        </span>
-        <div>
-          <p className="text-sm font-semibold tracking-tight text-white">SlimPlay</p>
-          <p className="text-xs text-zinc-500">{admin ? "Painel ADM" : "Painel do parceiro"}</p>
-        </div>
+      <div className="border-b border-edge px-4 py-4">
+        <img src="/azonix-logo.png" alt="Azonix" className="h-auto w-full" />
+        <p className="mt-1 text-xs text-zinc-500">{admin ? "Painel ADM" : "Painel do parceiro"}</p>
       </div>
 
       <nav className="flex-1 space-y-1 p-3">

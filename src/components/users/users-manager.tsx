@@ -433,7 +433,7 @@ export function UsersManager({
               type="checkbox"
               checked={form.is_activated}
               onChange={(e) => setForm({ ...form, is_activated: e.target.checked })}
-              className="size-4 accent-red-600"
+              className="size-4 accent-green-600"
             />
             <span className="text-sm text-zinc-300">
               MAC ativado (anual/definitivo)
@@ -470,7 +470,7 @@ function AccessBadge({ user }: { user: AppUserWithDns }) {
 
   if (user.is_activated && isAppAccessValid(user)) {
     return (
-      <span className="inline-flex rounded-full bg-accent/15 px-2.5 py-1 text-xs font-medium text-red-300">
+      <span className="inline-flex rounded-full bg-accent/15 px-2.5 py-1 text-xs font-medium text-green-300">
         Ativado
       </span>
     );

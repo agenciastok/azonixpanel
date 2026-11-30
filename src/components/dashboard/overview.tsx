@@ -81,7 +81,7 @@ export function DashboardOverview({ stats, session }: { stats: DashboardStats; s
 
       {stats.topDns && admin ? (
         <div className="rounded-xl border border-accent/30 bg-accent/10 px-5 py-4">
-          <p className="text-xs uppercase tracking-wider text-red-300">DNS com mais usuários</p>
+          <p className="text-xs uppercase tracking-wider text-green-300">DNS com mais usuários</p>
           <p className="mt-1 text-lg font-medium text-white">
             {stats.topDns.title}{" "}
             <span className="text-sm font-normal text-zinc-400">
@@ -126,7 +126,7 @@ export function DashboardOverview({ stats, session }: { stats: DashboardStats; s
                     <td className="px-5 py-3.5">
                       <span
                         className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${
-                          item.effectiveActive ? "bg-accent/15 text-red-300" : "bg-zinc-500/10 text-zinc-500"
+                          item.effectiveActive ? "bg-accent/15 text-green-300" : "bg-zinc-500/10 text-zinc-500"
                         }`}
                       >
                         {item.effectiveActive ? "Ativa" : "Inativa"}

@@ -35,7 +35,7 @@ export function FormError({ message }: { message: string | null }) {
   if (!message) return null;
 
   return (
-    <p className="flex items-start gap-2 rounded-lg border border-red-900/60 bg-red-950/40 px-3 py-2.5 text-sm text-red-300">
+    <p className="flex items-start gap-2 rounded-lg border border-green-900/60 bg-green-950/40 px-3 py-2.5 text-sm text-green-300">
       <AlertCircle className="mt-0.5 size-4 shrink-0" />
       {message}
     </p>
@@ -49,7 +49,7 @@ export function PrimaryButton({
   return (
     <button
       {...props}
-      className={`inline-flex items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60 ${props.className ?? ""}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-zinc-950 transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60 ${props.className ?? ""}`}
     >
       {children}
     </button>
